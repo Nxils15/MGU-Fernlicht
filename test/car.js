@@ -9,6 +9,7 @@
  *   quiet     LampExterior2 meldet sich erst bei der ersten Aenderung
  *   lose      jede wievielte Diagnoseantwort verloren geht;  fog22 / noFog: Nebler gerade nicht / gar nicht
  *   high22    Fernlicht: 'immer' abgelehnt (NRC 22), 'sitzung': bis die Sitzung neu geoeffnet wird, Zahl: bis dahin
+ *   stand     'licht' / 'sitzung': der BDC lehnt die Lampen / schon die Sitzung ab, sobald das Auto faehrt
  */
 const path = require('path'), fs = require('fs'), os = require('os'), Module = require('module');
 const R = path.join(__dirname, '..');
@@ -49,7 +50,7 @@ require(path.join(R, 'apps', 'trackflash', 'main.js'));
 
 function car(o) {
     o = Object.assign({ lag: 80, solid: true, rtt: 200 }, o);
-    const c = { o, lit: [], opens: 0, fresh: false, sent: [], reads: 0, dir: o.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'tf-')), vals: Object.assign({}, o.settings), changes: [], dark: false };
+    const c = { o, lit: [], opens: 0, fresh: false, kmh: 0, sent: [], reads: 0, dir: o.dir || fs.mkdtempSync(path.join(os.tmpdir(), 'tf-')), vals: Object.assign({}, o.settings), changes: [], dark: false };
     const hist = [{ t: 0, s: 'rest' }];
     const lever = (t) => { let s = 'rest'; hist.forEach((h) => { if (h.t <= t) s = h.s; }); return s; };
     const own = (t) => c.lit.some((l) => l.fn === HIGH && t >= l.on && t < l.off);
@@ -82,10 +83,11 @@ function car(o) {
             let u = [0x7F, sid, 0x31];
             if (sid === 0x22 && d[0] === 0xD5 && to === 0x40) u = o.bdc || [0x62, 0xD5, 0x42].concat(new Array(19).fill(0));
             if (sid === 0x22 && d[1] === 0xDB) u = [0x62, 0xD6, 0xDB].concat(new Array(75).fill(1));
-            if (sid === 0x10) { u = o.noSession && d[0] === 3 && (o.noSession === true || o.noSession-- > 0) ? [0x7F, 0x10, 0x22] : [0x50, d[0]]; if (d[0] === 3 && c.opens++ % 2) c.fresh = true; if (d[0] === 1) { c.opens = 0; c.fresh = false; } }
+            if (sid === 0x10) { u = (o.stand === 'sitzung' && c.kmh > 3 && d[0] === 3) || o.noSession && d[0] === 3 && (o.noSession === true || o.noSession-- > 0) ? [0x7F, 0x10, 0x22] : [0x50, d[0]]; if (d[0] === 3 && c.opens++ % 2) c.fresh = true; if (d[0] === 1) { c.opens = 0; c.fresh = false; } }
             if (sid === 0x2E) {
                 const ms = ((d[4] << 8) | d[5]) * 10; u = [0x6E, 0xD5, 0x42];
                 if (d[3] === FOG && (o.noFog || (o.fog22 && now < o.fog22))) u = [0x7F, 0x2E, o.noFog ? 0x31 : 0x22];
+                else if (o.stand && c.kmh > 3 && ms) u = [0x7F, 0x2E, 0x22];
                 else if (d[3] === HIGH && ms && (o.high22 === 'immer' || (o.high22 === 'sitzung' && !c.fresh) || now < o.high22)) u = [0x7F, 0x2E, 0x22];
                 else setTimeout(() => { c.lit.forEach((l) => { if (l.fn === d[3] && l.off > now) l.off = now; }); if (ms) c.lit.push({ fn: d[3], on: now, off: now + ms }); }, o.rtt - 40);
             }
@@ -95,7 +97,7 @@ function car(o) {
     };
     c.set = (s) => { hist.push({ t: now, s }); };
     c.now = () => now;
-    c.speed = (kmh) => cb.speed({ speedVehicleCentreOfGravity: kmh / 0.015625 });
+    c.speed = (kmh) => { c.kmh = kmh; return cb.speed({ speedVehicleCentreOfGravity: kmh / 0.015625 }); };
     c.cond = (n) => cb.cond({ statusConditionVehicle: n });
     c.flashes = (from, fn) => c.lit.filter((l) => l.fn === (fn || HIGH) && l.on >= (from || 0)).length;
     /** Wie oft das Fernlicht ab from wirklich an- und ausgeht. */

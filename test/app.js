@@ -75,12 +75,19 @@ const other = (c) => c.sent.filter((x) => x.sid === 0x2E && [HIGH, FOG].indexOf(
     const ready = async (o2) => { const k2 = car(Object.assign({}, o2, { high22: 0 })), z = await k2.start(); await pass(3000); z.wizard(false); await k2.follow(); z.answer('yes'); z.setTrack(true); await pass(500); return [k2, z]; };
     [x, y] = await ready({}); x.cond(10); x.o.high22 = 'immer'; t = x.now(); x.set('pull'); await pass(4000); let f2 = x.flashes(t, FOG); t0b = x.now(); x.set('rest'); await pass(3000);
     ok(x.flashes(t) === 0 && f2 >= 6, 'Fernlicht dauerhaft abgelehnt: die Nebler blitzen allein weiter (' + f2 + ' in 4 s)'); ok(lastOff(x) - t0b < 700 && !y.flasher.running, '     und h\u00f6ren ' + Math.max(0, lastOff(x) - t0b) + ' ms nach dem Loslassen auf');
-    ok(/Fernlicht abgelehnt/.test(y.flasher.last.note) && /Abblendlicht/.test(y.hint()), '     die App sagt, was los ist'); ok(x.log.some((l) => /dabei: Zustand fahrbereit \(10\)/.test(l)) && y.flasher.report.length > 0, '     Zustand des Autos und die anderen Lampenwege stehen im Protokoll');
+    ok(/Fernlicht abgelehnt/.test(y.flasher.last.note) && /Abblendlicht/.test(y.hint()), '     die App sagt, was los ist'); ok(x.log.some((l) => /dabei: 0 km\/h, Zustand fahrbereit \(10\)/.test(l)) && y.flasher.report.length > 0, '     Zustand des Autos und die anderen Lampenwege stehen im Protokoll');
     ok(other(x) === 0, '     dabei nur Fernlicht und Nebler angesteuert, sonst nur gelesen'); x.cond(7); await pass(100); ok(/Motor ist aus/.test(y.hint()), '     Z\u00fcndung an, Motor aus: Hinweis, ihn zu starten');
     x.o.high22 = 0; await pass(6000); t = x.now(); x.set('pull'); await pass(3000); ok(x.flashes(t) >= 3, '     erlaubt es das Auto wieder, blitzt das Fernlicht wieder'); x.set('rest'); await pass(2000);
     [x, y] = await ready({}); x.o.high22 = 'sitzung'; x.opens = 0; x.fresh = false; t = x.now(); x.set('pull'); await pass(3000); ok(x.flashes(t) >= 3 && !y.flasher.last.note, 'nur die Sitzung war weg: neu ge\u00f6ffnet, Fernlicht blitzt (' + x.flashes(t) + ')'); x.set('rest'); await pass(2000);
     [x, y] = await ready({ noFog: true }); x.o.high22 = 'immer'; t = x.now(); x.set('pull'); await pass(3000); ok(x.flashes(t) === 0 && y.flasher.last.why === 'Fernlicht abgelehnt (NRC 22)' && x.sent.filter((q) => q.sid === 0x2E && q.t > t).length <= 6, 'ohne Nebler: h\u00f6rt sofort auf, statt weiterzusenden'); x.set('rest'); await pass(1000);
     x = car({ noSession: 1 }); y = await x.start(); await pass(3000); y.test(); await pass(4000); ok(x.flashes(0) === 6, 'Sitzung einmal abgelehnt: beim zweiten Versuch blitzt es');
     x = car({ high22: 'immer' }); y = await x.start(); await pass(3000); y.wizard(false); r = await x.follow(); ok(!r.ok && /NRC 22/.test(r.lines[0]), 'Einlernen mit abgelehntem Fernlicht: nennt den Grund (' + r.lines[0] + ')');
+    /* --- im Stand geht es, beim Fahren lehnt der BDC ab (F40 118i) --- */
+    for (const how of ['licht', 'sitzung']) {
+        [x, y] = await ready({ stand: how }); x.cond(10); t = x.now(); x.set('pull'); await pass(3000); ok(x.flashes(t) >= 3 && !y.hint(), 'im Stand blitzt es, abgelehnt wird beim Fahren (' + how + ')'); x.set('rest'); await pass(2000);
+        x.speed(60); await pass(100); t = x.now(); x.set('pull'); await pass(3000); x.set('rest'); await pass(1500); ok(x.flashes(t) === 0 && x.flashes(t, FOG) === 0 && y.st.standOnly && /nur im Stand/.test(y.hint()) && y.flasher.refusal.kmh === 60, '     bei 60 km/h abgelehnt: die App nennt den Grund');
+        t = x.now(); for (let k = 0; k < 5; k++) { x.set('pull'); await pass(800); x.set('rest'); await pass(800); } ok(!x.sent.some((q) => q.t > t && q.sid !== 0x22), '     danach beim Fahren: nichts mehr gesendet, normale Lichthupe');
+        x.speed(0); await pass(1000); t = x.now(); x.set('pull'); await pass(3000); ok(x.flashes(t) >= 3, '     wieder im Stand: blitzt'); x.set('rest'); await pass(1000);
+    }
     done();
 })().catch((e) => { console.error(e); process.exit(1); });

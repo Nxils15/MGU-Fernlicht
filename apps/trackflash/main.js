@@ -51,8 +51,9 @@ async function background(bg) {
     useKnown();
     // abgelehnt: was das Auto gerade meldet, gehoert ins Protokoll; einmal nachsehen, was es sonst zu den Lampen sagt
     let asked = false;
-    flasher.on('refused', () => {
-        log.info('trackflash: dabei: Zustand ' + stateName(st.cond) + ', ' + JSON.stringify(stalk.values).slice(0, 900));
+    flasher.on('refused', (r) => {
+        r.kmh = parked.moving() ? Math.round(parked.speed()) : 0;
+        log.info('trackflash: dabei: ' + r.kmh + ' km/h, Zustand ' + stateName(st.cond) + ', ' + JSON.stringify(stalk.values).slice(0, 900));
         if (asked) return;
         asked = true;
         const look = () => { if (flasher.running || st.wizard) setTimeout(look, 1000); else if (parked.moving() || allowed()) asked = false; else flasher.survey('nach der Ablehnung').catch(() => {}); };
@@ -61,6 +62,7 @@ async function background(bg) {
     /** Was der Fahrer bei NRC 22 tun kann; null, wenn zuletzt nichts abgelehnt wurde. */
     const hint = () => {
         const r = flasher.refusal;
+        if (st.standOnly) return 'Beim Fahren erlaubt dein Auto das Blitzen nicht (NRC 22), nur im Stand.';
         if (!r || r.nrc !== 'NRC 22' || Date.now() - r.at > 600000) return null;
         return st.cond !== undefined && st.cond < 10 ? 'NRC 22: Dein Auto erlaubt es gerade nicht. Der Motor ist aus: erst starten.'
             : 'NRC 22: Dein Auto erlaubt es gerade nicht. Abblendlicht an, Fernlichtassistent aus?';
@@ -90,6 +92,12 @@ async function background(bg) {
     const lever = { read, state: () => stalk.state(), at: () => stalk.lastRead };
 
     const go = (o) => flasher.run(Object.assign({ lights: settings.get('lights') || 'together', flashMs: +settings.get('flashMs') || 80, lever }, o))
+        .then((r) => {
+            const no = flasher.refusal;
+            // waehrend der Fahrt abgelehnt und gar nichts geblitzt: bis zum Neustart der Headunit nicht mehr versuchen
+            if (r && !r.n && no && no.nrc === 'NRC 22' && no.kmh > 0 && Date.now() - no.at < 5000 && !st.standOnly) { st.standOnly = true; log.info('trackflash: das Auto erlaubt es nur im Stand (abgelehnt bei ' + no.kmh + ' km/h)'); changed(); }
+            return r;
+        })
         .catch((e) => { log.warn('trackflash: ' + (e && e.stack || e)); return null; });
     const usable = () => (mode() === 'hold' ? !!stalk.pick && !!known.misses : true);
     /** Blitzen, solange gezogen ist. Schnell losgelassen und wieder gezogen (oder kurz nicht erkannt): gleich weiter. */
@@ -110,6 +118,8 @@ async function background(bg) {
         if (st.wizard || flasher.running || (flasher.endedAt !== null && t - flasher.endedAt < 150)) { trigger.reset(t); return; }
         const what = trigger.feed(stalk.state(), t);
         if (!what || !st.track || !usable()) return;
+        // das Auto lehnt es beim Fahren ab: nichts senden, der Hebel ist eine normale Lichthupe
+        if (st.standOnly && parked.moving()) return;
         if (what === 'salvo') go({ count: +settings.get('salvo') || 4, abort: !!known.clear });
         else holdRun();
     };
@@ -270,6 +280,7 @@ mgu.run({
                 tap: ['Kurz antippen: blitzt nach dem Loslassen.', 'L\u00e4nger ziehen und Dauerfernlicht bleiben normal.'] }[mode];
             cv.text(how[0], 44, 276, 21, t.text, lit); cv.text(how[1], 44, 306, 19, t.dim, lit);
             dot(cv, t, 350, !!flasher.at, 'Licht: ' + flasher.found);
+            if (st.standOnly) dot(cv, t, 410, false, 'Beim Fahren: normale Lichthupe, dein Auto lehnt Blitzen ab');
             dot(cv, t, 380, b.usable(), mode !== 'hold' ? 'Hebel: bereit' : b.usable() ? 'Hebel: eingelernt' : 'Hebel: erst einlernen (n\u00e4chste Seite)');
             cv.text('Nur Rennstrecke und Privatgel\u00e4nde, nie im \u00f6ffentlichen Verkehr.', 44, 446, 19, t.warn, strong);
             cv.text('Geht beim Neustart der Headunit und beim Verlassen des Autos aus.', 44, 478, 18, t.dim, lit);
@@ -334,7 +345,7 @@ mgu.run({
             cv.text('Licht: ' + flasher.found, 44, 246, 19, t.text, lit);
             if (flasher.last) cv.text('Zuletzt: ' + lastText(flasher.last), 44, 274, 18, t.dim, lit);
             const no = flasher.refusal;
-            if (no) cv.text('Abgelehnt: ' + no.what + ', ' + no.nrc + ', Auto: ' + stateName(st.cond), 44, 300, 18, t.warn, lit);
+            if (no) cv.text('Abgelehnt: ' + no.what + ', ' + no.nrc + (no.kmh ? ' bei ' + no.kmh + ' km/h' : '') + ', Auto: ' + stateName(st.cond), 44, 300, 18, t.warn, lit);
             flasher.report.forEach((s, i) => cv.text(s, 44 + (i % 2) * 350, 334 + Math.floor(i / 2) * 26, 18, t.dim, lit));
             cv.text('Ganzes Protokoll: oben auf Settings, dann QR log.', 44, 480, 18, t.dim, lit);
             G.panel(cv, t, 776, 44, 800, 468, 'Hebel jetzt');
