@@ -20,9 +20,10 @@ const lift = (r0, sec) => [sec, (t) => ({ rpm: Math.max(900, r0 - 900 * t), thro
 const steady = (rpm, th, tq, sec) => [sec, () => ({ rpm, throttle: th, torque: tq })];
 
 let r;
-r = sum((s) => drive({}, [pull(2000, 4500, 2.5), lift(4500, 3)], s).pops[1]); ok(r >= 6 && r <= 20, 'dezent: im Schnitt ' + r.toFixed(1) + ' Knaller nach dem Loslassen bei 4500');
+r = sum((s) => drive({}, [pull(2000, 4500, 2.5), lift(4500, 3)], s).pops[1]); ok(r >= 12 && r <= 35, 'dezent: im Schnitt ' + r.toFixed(1) + ' Schlaege nach dem Loslassen bei 4500');
 ok(sum((s) => (drive({}, [pull(2000, 4500, 2.5), lift(4500, 3)], s).pops[1] >= 3 ? 1 : 0)) >= 0.95, 'und fast immer mindestens 3');
-const by = Object.keys(STYLES).map((k) => sum((s) => drive({ style: k }, [pull(2000, 4500, 2.5), lift(4500, 3)], s).pops[1])); ok(by[0] < by[1] && by[1] < by[2], 'Sportlich mehr als Dezent, Rallye am meisten (' + by.map((x) => x.toFixed(0)).join('/') + ')');
+const by = Object.keys(STYLES).map((k) => sum((s) => { const e = drive({ style: k }, [pull(2000, 4500, 2.5), lift(4500, 3)], s).env.slice(-150).sort((a, b) => b - a).slice(0, 25); return Math.sqrt(e.reduce((m, x) => m + x * x, 0) / 25); })); ok(by[0] < by[1] && by[1] < by[2], 'Sportlich lauter als Dezent, Rallye am lautesten (' + by.map((x) => x.toFixed(2)).join('/') + ')');
+ok(by[0] > 0.12, 'Dezent in der Standardeinstellung ist kraeftig genug');
 ok(sum((s) => drive({ style: 'rally', level: 100 }, [pull(2000, 6000, 3)], s).pops[0]) === 0, 'beim Beschleunigen still');
 ok(sum((s) => drive({}, [steady(2000, 0.12, 60, 20), lift(2000, 3)], s).pops[1]) === 0, 'Stadtverkehr bei 2000 U/min: still');
 ok(sum((s) => drive({}, [steady(3200, 0, 70, 20), steady(3200, 0, 60, 5)], s).pops[1]) === 0, 'Tempomat (Pedal 0, Motor zieht): still');
@@ -33,10 +34,11 @@ r = drive({}, [pull(2000, 4500, 2.5), [0.3, () => ({ rpm: 4300, throttle: 0, tor
 ok(sum((s) => drive({}, [[2.5, (t) => ({ rpm: 2000 + 1000 * t, throttle: null, torque: 200 })], [3, (t) => ({ rpm: 4500 - 900 * t, throttle: null, torque: -20 })]], s).pops[1]) >= 5, 'nur Moment, kein Pedal: geht');
 ok(sum((s) => drive({}, [[2.5, (t) => ({ rpm: 2000 + 1000 * t, throttle: 0.7, torque: null })], [3, (t) => ({ rpm: 4500 - 900 * t, throttle: 0, torque: null })]], s).pops[1]) >= 5, 'nur Pedal, kein Moment: geht');
 const shift = [pull(3000, 5500, 2), [0.15, (t) => ({ rpm: 5500 - 10000 * t, throttle: 0.8, torque: 120 })], pull(4000, 4500, 1)], shifts = (c) => sum((s) => { const p = drive(c, shift, s).pops; return p[1] + p[2]; });
-ok(shifts({ shift: true }) === 2 && shifts({}) === 0, 'Hochschalten unter Last: nur mit dem Schalter');
+ok(shifts({ shift: true }) >= 3 && shifts({ shift: false }) === 0, 'Hochschalten unter Last knallt, aber nur mit dem Schalter');
+ok(sum((s) => drive({}, [pull(2000, 5000, 3), [1.5, (t) => ({ rpm: 5000 - 180 * t, throttle: 0.6, torque: 120 })], steady(3000, 0.5, 120, 0)], s).pops[1]) === 0, 'Drehzahl sinkt langsam unter Last (Berg): kein Schaltknall');
 ok(sum((s) => drive({ on: false }, [pull(2000, 5500, 2.5), lift(5500, 3)], s).peak) === 0, 'aus: still');
 let top = 0, nan = false; for (const k in STYLES) for (let s = 1; s <= 30; s++) { const p = drive({ style: k, level: 100 }, [pull(2000, 6000, 3), lift(6000, 4)], s * 31).peak; if (p !== p) nan = true; top = Math.max(top, p); }
-ok(!nan && top <= 0.9, 'lauteste Einstellung: Spitze ' + top.toFixed(2) + ', nie dar\u00fcber');
+ok(!nan && top <= 0.9701, 'lauteste Einstellung: Spitze ' + top.toFixed(2) + ', nie dar\u00fcber');
 r = drive({}, [[1, () => null]]); r.b.test(); let n = 0; for (let k = 0; k < 250; k++) { r.b.render(buf, F); n = Math.max(n, Math.abs(buf[0])); } ok(r.b.pops >= 3 && !r.b.testing, 'Probe im Stand: ' + r.b.pops + ' Knaller, endet von selbst');
 // Sprung an den Kanten? Der Ton faengt und hoert weich auf
 r = drive({ style: 'rally', level: 100 }, [pull(2000, 5500, 2.5), lift(5500, 4)]); ok(r.env[r.env.length - 1] < 1e-4, 'klingt sauber aus');

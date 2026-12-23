@@ -32,7 +32,7 @@ async function lap(c) {
 (async () => {
     const c = car({ late: 1 }), b = await impl.background(c.bg);
     await wait(300); ok(!b.link.live && /neu starten/.test(b.link.why), 'Dienst fehlt noch: App sagt "' + b.link.why + '"');
-    let d = daemon(); await wait(3500); ok(!!b.link.live && b.link.live.version === '1.0.0', 'Dienst da: App verbindet sich von selbst');
+    let d = daemon(); await wait(3500); ok(!!b.link.live && b.link.live.version === '1.1.0', 'Dienst da: App verbindet sich von selbst');
     let r = await lap(c); ok(r.drive === 0 && r.lift > 6, 'erstes Abo gescheitert, danach geht es: nur nach dem Loslassen zu h\u00f6ren (' + r.lift * 10 + ' ms)'); ok(b.feed.moved && b.feed.now().throttle === 0, 'Pedal erkannt');
     c.bg.settings.set('on', false); r = await lap(c); ok(r.lift === 0, 'in der App ausgeschaltet: nichts');
     c.bg.settings.set('on', true); c.panic(true); r = await lap(c); ok(r.lift === 0, 'Stop all: nichts'); c.panic(false);

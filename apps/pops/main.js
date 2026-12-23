@@ -19,7 +19,7 @@ async function background(bg) {
     const link = new Link(log, changed);
     const feed = new Feed(signals, log, () => { if (cfg().on) link.params(feed.now()); });
     const flag = (k, def) => { const v = settings.get(k); return v === undefined || v === null ? def : v === true || v === 'true'; };
-    const cfg = () => ({ on: flag('on', true) && !st.panic, style: settings.get('style') || 'soft', level: +settings.get('level') || 50, wide: flag('wide', true), shift: flag('shift', false) });
+    const cfg = () => ({ on: flag('on', true) && !st.panic, style: settings.get('style') || 'soft', level: +settings.get('level') || 75, wide: flag('wide', true), shift: flag('shift', true) });
     const push = () => { link.configure(cfg()); changed(); };
     link.cfg = cfg();
     settings.onChange(push);
@@ -68,11 +68,11 @@ mgu.run({
             G.panel(cv, t, 776, 44, 800, 468, 'Klang');
             choice(cv, t, 106, 'style', 'soft', [['soft', 'Dezent'], ['sport', 'Sportlich'], ['rally', 'Rallye']]);
             cv.text('Lautst\u00e4rke (geht mit dem Musikregler mit)', 796, 192, 18, t.dim, lit);
-            choice(cv, t, 200, 'level', '50', [['25', '25 %'], ['50', '50 %'], ['75', '75 %'], ['100', '100 %']]);
+            choice(cv, t, 200, 'level', '75', [['25', '25 %'], ['50', '50 %'], ['75', '75 %'], ['100', '100 %']]);
             cv.text('Raum', 796, 286, 18, t.dim, lit);
             yesno(cv, t, 294, 'wide', true, ['Breit', 'Mitte']);
-            cv.text('Auch beim Schalten', 796, 380, 18, t.dim, lit);
-            G.segment(cv, t, 796, 388, 372, 56, [false, true].map((v) => ({ label: v ? 'An' : 'Aus', key: 'shift-' + v, on: b.flag('shift', false) === v, run: () => set('shift', v) })));
+            cv.text('Knall beim Hochschalten', 796, 380, 18, t.dim, lit);
+            G.segment(cv, t, 796, 388, 372, 56, [false, true].map((v) => ({ label: v ? 'An' : 'Aus', key: 'shift-' + v, on: b.flag('shift', true) === v, run: () => set('shift', v) })));
             G.button(cv, t, 1184, 388, 372, 56, s && s.testing ? 'Probe l\u00e4uft' : 'Probe', () => { b.test(); return redraw(); }, { primary: true, key: 'test', busy: !s || !s.music || s.testing });
             cv.text('Probe: 1 s Gas, dann loslassen. Geht auch mit Motor aus.', 796, 478, 18, t.dim, lit);
         }

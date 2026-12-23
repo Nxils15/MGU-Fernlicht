@@ -291,9 +291,10 @@ class Ring:
 
 class Mixer:
     """Addiert das Blubbern auf die Musik im Ringpuffer. Reicht der Platz nach oben nicht, gibt zuerst die Musik etwas
-    nach (höchstens auf DUCK_MIN), dann wird die Summe leiser geregelt – nichts wird abgeschnitten (das klänge wie Kratzen).
+    nach (höchstens auf DUCK_MIN: laute Musik ist voll ausgesteuert, ein Schlag wäre sonst nicht zu hören), dann wird die
+    Summe leiser geregelt. Nur die äußerste Spitze eines Schlags (CLIP, 1 dB) darf anstoßen: Sie dauert Millisekunden.
     Alle Regler sind Verläufe über den Block und gelten für beide Seiten gleich."""
-    GAIN, TOP, DUCK_MIN, PARTS = 1.0, 30500.0, 0.75, 8
+    GAIN, TOP, CLIP, DUCK_MIN, PARTS = 1.0, 30500.0, 37000.0, 0.5, 8
 
     def __init__(self, ring):
         self.ring = ring
@@ -359,7 +360,7 @@ class Mixer:
             m4 = b''.join(audioop.mul(m4[a * 4:b * 4], 4, 0.5 * g) for (a, b), g in zip(cuts, dg))
             half.append(audioop.add(m4, e4, 4))          # halbe Höhe: kann nicht überlaufen
         peak = max(audioop.max(x, 4) for x in half) / 32768.0
-        l0, l1 = self.lim, self._next(self.lim, min(1.0, self.TOP / peak) if peak > 0 else 1.0, n, 0.5)
+        l0, l1 = self.lim, self._next(self.lim, min(1.0, self.CLIP / peak) if peak > 0 else 1.0, n, 0.5)
         lg = self._ramp(l0, l1)
         for p, x in zip(planes, half):
             out = b''.join(audioop.mul(x[a * 4:b * 4], 4, 2.0 * g) for (a, b), g in zip(cuts, lg))
@@ -390,7 +391,7 @@ class Mixer:
             else:
                 sums.append([v * (d0 + st * i) + x for i, (v, x) in enumerate(zip(m, e), 1)])
         peak = max(max(max(x), -min(x)) for x in sums)
-        l0, l1 = self.lim, self._next(self.lim, min(1.0, self.TOP / peak) if peak > 0 else 1.0, n, 0.5)
+        l0, l1 = self.lim, self._next(self.lim, min(1.0, self.CLIP / peak) if peak > 0 else 1.0, n, 0.5)
         if l0 != 1.0 or l1 != 1.0:
             q = min(n, 64) if l1 < l0 else n
             st = (l1 - l0) / q

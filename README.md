@@ -11,7 +11,7 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Pops
 
-Version 1.0.0 ist am PC gegen einen nachgebildeten CarPlay-Musikstrom getestet, aber **noch nie auf einem echten Auto**.
+Version 1.1.0 ist am PC gegen einen nachgebildeten CarPlay-Musikstrom getestet, aber **noch nie auf einem echten Auto**.
 
 ## Installieren
 
@@ -25,11 +25,12 @@ Drei grüne Punkte auf der Seite heißen: Tondienst läuft, Musik läuft, Fahrda
 
 - Zu hören nur, während Musik über CarPlay oder Android Auto läuft. Radio, Bluetooth und Pause: still.
 - Die hinteren Lautsprecher einzeln anzusteuern geht nicht: Der Ton steckt in der Musik und kommt aus allen. "Breit"
-  macht ihn dumpf und verteilt, damit er nicht aus der Mitte kommt.
-- Lautstärke geht mit dem Musikregler mit. Die Musik wird nicht unterbrochen; nur wenn beides zusammen übersteuern
-  würde, gibt sie kurz etwas nach.
+  verteilt die Schläge links und rechts, damit sie nicht alle aus der Mitte kommen.
+- Lautstärke geht mit dem Musikregler mit. Die Musik läuft weiter, wird aber bei jedem Schlag für einen Moment leiser:
+  Laute Musik ist voll ausgesteuert, sonst wäre er nicht zu hören.
+- Jeder Schlag ist eine echte Aufnahme (Fehlzündungen und Anti-Lag, CC0), keine künstlich erzeugten Töne.
 - Es blubbert, wenn du Gas gegeben hast und dann über etwa 2300 U/min ganz vom Gas gehst. Bei Tempomat, im
-  Stadtverkehr und beim Beschleunigen bleibt es still.
+  Stadtverkehr und beim Beschleunigen bleibt es still. Beim Hochschalten unter Last knallt es einmal (abschaltbar).
 - Nicht zusammen mit anderen Sound-Apps (Sound Drive, Active Sound) benutzen.
 
 ## Was es im Auto macht
@@ -46,7 +47,14 @@ Drei grüne Punkte auf der Seite heißen: Tondienst läuft, Musik läuft, Fahrda
 | "Tondienst: läuft nicht" | Headunit neu starten |
 | Probe geht, beim Fahren still | Seite Diagnose abfotografieren (Pedal, Moment) |
 | Knistern | Seite Diagnose abfotografieren (Aussetzer, Vorlauf) |
+| Zu leise | Lautstärke 100 %, Klang Sportlich oder Rallye |
 | Zu laut oder nervig | Lautstärke 25 % oder AUS; ganz weg: Pops und Pops Audio im Store entfernen |
+
+## Neu in 1.1.0
+
+- Viel lauter: In der Standardeinstellung lag das Blubbern 16 dB unter lauter Musik, jetzt etwa 3 dB darüber.
+- Echte Aufnahmen statt erzeugter Knaller, in Ketten mit Pausen.
+- Knall beim Hochschalten ist jetzt an.
 
 # Track Flash
 
@@ -101,8 +109,9 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 - Track Flash: `node test/test.js`, `node test/app.js` (`V=1` zeigt das Protokoll). `stalk.js` Hebel, `flasher.js` Licht,
   `main.js` Oberfläche und Einlernen.
 - Pops: `node test/pops/test_burble.js` (wann und wie laut), `test_e2e.js` (Dienst und Mischer in Echtzeit an einem
-  nachgebildeten CarPlay), `test_app.js` (Signale bis Ton). `tools/pops-audiod/`: `burble.js` Klang, `engine.js` Dienst,
-  `mix.py` Mischer.
+  nachgebildeten CarPlay), `test_app.js` (Signale bis Ton), `python3 test/pops/test_laut.py` (setzt es sich gegen laute
+  Musik durch?). `tools/pops-audiod/`: `burble.js` Auslöser und Ketten,
+  `klang/bank.py` baut die Klangbank, `engine.js` Dienst, `mix.py` Mischer.
 - BMWs `oap-sdk` gehört nicht in dieses Repository.
 
 Mischer und Dienst von Pops stammen aus Sound Drive von Nico1003, die schnelle Suche aus TomWrks Sound, beide MIT (siehe

@@ -1,6 +1,13 @@
 pops-audiod uses code from Sound Drive (https://github.com/Nico1003/sound-drive): mix.py is a shortened
 alsa_play.py, engine.js and pops-audiod.js follow its engine.js and iconix-audiod.js. The faster ring search in
-mix.py is from TomWrks Sound (https://github.com/pnda420/sounds). Both are under this license:
+mix.py is from TomWrks Sound (https://github.com/pnda420/sounds). Both are under the license below.
+
+bank.s16 is cut from two recordings, both dedicated to the public domain (CC0 1.0), taken as single clips from
+https://github.com/Jxstrr0/350Chev (sounds/CREDITS.md):
+  "Car backfires, reverberant" by craigsmith, https://freesound.org/people/craigsmith/sounds/675723/
+  "Car anti-lag (raw)" by modusmogulus, https://freesound.org/people/modusmogulus/sounds/797835/
+
+License of Sound Drive and TomWrks Sound:
 
 MIT License
 

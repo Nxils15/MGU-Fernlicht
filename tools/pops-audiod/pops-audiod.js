@@ -11,7 +11,7 @@ const net = require('net');
 const path = require('path');
 const { Engine } = require('./engine');
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const SOCKET = process.env.POPS_SOCKET || '/run/pops-audiod/audiod.sock';
 const MAX_CLIENTS = 8;
 const log = (m) => console.log('pops-audiod: ' + m);

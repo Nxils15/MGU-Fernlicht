@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Nachgebildeter CarPlay-Musikstrom fuer die Tests: ein SmartX-Ringpuffer als Datei, ein Schreiber (CarPlay) und ein
 Leser (der Verstaerker). Schreibt mit, was der Leser hoert (heard.s16) und was CarPlay geschrieben hat (music.s16).
-  carplay_sim.py <Ordner> <Sekunden> <Periode> <Perioden> <Format f|h|i> [Pause von] [Pause bis]"""
+  carplay_sim.py <Ordner> <Sekunden> <Periode> <Perioden> <Format f|h|i> [Pause von] [Pause bis]
+Liegt im Ordner eine Datei loop.s16 (mono, 48 kHz), ist das die Musik."""
 import array, math, mmap, os, random, struct, sys, time
 d, secs, per, num, code = sys.argv[1], float(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
 pause = (float(sys.argv[6]), float(sys.argv[7])) if len(sys.argv) > 7 else (1e9, 1e9)
@@ -21,6 +22,8 @@ rnd = random.Random(1)
 # laute, volle Musik: ein paar Toene und Rauschen, gerechnet auf Vorrat
 loop = 48000
 mus = array.array('h', [int(9000 * math.sin(2 * math.pi * 110 * i / 48000) + 6000 * math.sin(2 * math.pi * 523 * i / 48000) + rnd.uniform(-3000, 3000)) for i in range(loop)])
+if os.path.exists(os.path.join(d, 'loop.s16')):
+    mus = array.array('h', open(os.path.join(d, 'loop.s16'), 'rb').read()); loop = len(mus)
 out, src = open(os.path.join(d, 'heard.s16'), 'wb'), open(os.path.join(d, 'music.s16'), 'wb')
 r = w = lvl = 0; pos = 0; pend = []; t0 = time.monotonic(); k = 0
 def read():
