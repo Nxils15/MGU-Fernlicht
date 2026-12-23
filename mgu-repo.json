@@ -14,5 +14,16 @@
       "shared": ["kit/runtime", "kit/platform", "kit/localization", "kit/tools/build.py", "kit/tools/pack_data.py",
         "kit/tools/localize.py", "kit/tools/locale-revisions.json", "kit/tools/oapgen", "oap-sdk"]
     }
-  }
+  },
+  "tools": [
+    {
+      "id": "pops-audiod",
+      "path": "tools/pops-audiod",
+      "title": "Pops Audio",
+      "description": "Tondienst der App Pops: mischt das Blubbern in die laufende CarPlay- oder Android-Auto-Musik. Nach dem Installieren die Headunit neu starten.",
+      "optional": true,
+      "uninstallable": true,
+      "mguHmi": ["ID7"]
+    }
+  ]
 }

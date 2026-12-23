@@ -1,0 +1,24 @@
+{
+  "id": "pops-audiod",
+  "kind": "tool",
+  "version": "1.0.0",
+  "title": "Pops Audio",
+  "description": "Tondienst der App Pops: mischt das Blubbern in die laufende CarPlay- oder Android-Auto-Musik.",
+  "mguHmi": ["ID7"],
+  "requires": { "mgu-python": "1.0.2" },
+  "optional": true,
+  "uninstallable": true,
+  "files": [
+    { "path": "pops-audiod.js", "mode": "0644" },
+    { "path": "engine.js", "mode": "0644" },
+    { "path": "burble.js", "mode": "0644" },
+    { "path": "pops-audiod.sh", "mode": "0755" },
+    { "path": "mix.py", "mode": "0755" },
+    { "path": "NOTICE", "mode": "0644" }
+  ],
+  "units": [{ "name": "pops-audiod.service" }],
+  "enable": [{ "unit": "pops-audiod.service", "target": "oapcontroller.service" }],
+  "dropins": [],
+  "recmgr": ["pops-audiod"],
+  "restart": ["pops-audiod.service"]
+}

@@ -1,16 +1,63 @@
-# Track Flash
+# MGU-Fernlicht
 
-App für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40. **Nur für Rennstrecke und Privatgelände.**
-Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Dauerfernlicht bleibt normal.
+Zwei Apps für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40:
 
-Version 0.2.0 ist gegen 20 verschieden nachgebildete Autos und im Emulator des App-Baukastens getestet, aber **noch nie
-auf einem echten Auto**.
+- **Track Flash**: Lichthupe ziehen und halten, Fernlicht und Nebler blitzen. Nur für Rennstrecke und Privatgelände.
+- **Pops**: leichtes Blubbern aus den Lautsprechern, wenn du vom Gas gehst, zur laufenden CarPlay-Musik dazu.
+
+Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`, Branch `main`. Die Quelle
+`cauliflowermossgrape/idrive7-apps` muss drin bleiben: von dort kommen GPU renderer (ab 2.1.18) und Controller gate
+(ab 1.1.0).
+
+# Pops
+
+Version 1.0.0 ist am PC gegen einen nachgebildeten CarPlay-Musikstrom getestet, aber **noch nie auf einem echten Auto**.
 
 ## Installieren
 
-1. Im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`, Branch `main`.
-2. Track Flash installieren. Gebaut wird auf der Headunit. Die Quelle `cauliflowermossgrape/idrive7-apps` muss drin
-   bleiben: von dort kommen GPU renderer (ab 2.1.18) und Controller gate (ab 1.1.0).
+1. **Pops** installieren. Das Tool **Pops Audio** kommt mit.
+2. **Headunit neu starten.** Vorher läuft der Tondienst nicht.
+3. Musik über CarPlay oder Android Auto starten, in Pops auf **Probe**. Das geht im Stand mit Motor aus.
+
+Drei grüne Punkte auf der Seite heißen: Tondienst läuft, Musik läuft, Fahrdaten kommen an.
+
+## Was geht und was nicht
+
+- Zu hören nur, während Musik über CarPlay oder Android Auto läuft. Radio, Bluetooth und Pause: still.
+- Die hinteren Lautsprecher einzeln anzusteuern geht nicht: Der Ton steckt in der Musik und kommt aus allen. "Breit"
+  macht ihn dumpf und verteilt, damit er nicht aus der Mitte kommt.
+- Lautstärke geht mit dem Musikregler mit. Die Musik wird nicht unterbrochen; nur wenn beides zusammen übersteuern
+  würde, gibt sie kurz etwas nach.
+- Es blubbert, wenn du Gas gegeben hast und dann über etwa 2300 U/min ganz vom Gas gehst. Bei Tempomat, im
+  Stadtverkehr und beim Beschleunigen bleibt es still.
+- Nicht zusammen mit anderen Sound-Apps (Sound Drive, Active Sound) benutzen.
+
+## Was es im Auto macht
+
+- Liest drei Werte mit: Drehzahl, Motormoment, Gaspedal. Pops hat keinen Zugang zur Diagnose, sendet nichts an
+  Steuergeräte und codiert nichts.
+- Der Tondienst läuft als root, weil der Musikspeicher anders nicht erreichbar ist. Er schreibt nur in die Musikdaten
+  der zwei Kanäle oben, und nur, während es blubbert. Passt der Aufbau des Speichers nicht genau, schreibt er nichts.
+- Stürzt er ab, startet er selbst neu, nicht die Headunit. Klappt der Start zehnmal nicht, bleibt er bis zum nächsten
+  Start der Headunit aus.
+
+| Was passiert | Was tun |
+|---|---|
+| "Tondienst: läuft nicht" | Headunit neu starten |
+| Probe geht, beim Fahren still | Seite Diagnose abfotografieren (Pedal, Moment) |
+| Knistern | Seite Diagnose abfotografieren (Aussetzer, Vorlauf) |
+| Zu laut oder nervig | Lautstärke 25 % oder AUS; ganz weg: Pops und Pops Audio im Store entfernen |
+
+# Track Flash
+
+**Nur für Rennstrecke und Privatgelände.**
+Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Dauerfernlicht bleibt normal.
+
+Version 0.2.0 ist gegen 20 verschieden nachgebildete Autos getestet und läuft in einem F40 118i.
+
+## Installieren
+
+Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf der Headunit.
 
 ## Erster Test (im Stand, Motor an, Abblendlicht an, niemand vor dem Auto)
 
@@ -49,10 +96,17 @@ auf einem echten Auto**.
 - Fragte den Hebel den ganzen Tag 10 Mal pro Sekunde ab, auch wenn der Streckenmodus aus war.
 - Neu: Einlernen misst das Blitzen gleich mit, Tagfahrlicht, nur Nebler, Zahl der Blitze pro Antippen, Umlaute.
 
-## Entwickeln
+# Entwickeln
 
-`node test/test.js` und `node test/app.js` prüfen die Logik (`V=1` zeigt das Protokoll). `apps/trackflash/`: `stalk.js`
-Hebel, `flasher.js` Licht, `main.js` Oberfläche und Einlernen. BMWs `oap-sdk` gehört nicht in dieses Repository.
+- Track Flash: `node test/test.js`, `node test/app.js` (`V=1` zeigt das Protokoll). `stalk.js` Hebel, `flasher.js` Licht,
+  `main.js` Oberfläche und Einlernen.
+- Pops: `node test/pops/test_burble.js` (wann und wie laut), `test_e2e.js` (Dienst und Mischer in Echtzeit an einem
+  nachgebildeten CarPlay), `test_app.js` (Signale bis Ton). `tools/pops-audiod/`: `burble.js` Klang, `engine.js` Dienst,
+  `mix.py` Mischer.
+- BMWs `oap-sdk` gehört nicht in dieses Repository.
+
+Mischer und Dienst von Pops stammen aus Sound Drive von Nico1003, die schnelle Suche aus TomWrks Sound, beide MIT (siehe
+`tools/pops-audiod/NOTICE`).
 
 Basis: MGU App Kit und Ambient config aus idrive7-apps von cauliflowermossgrape, MIT (siehe `LICENSE`).
 Kein BMW-Produkt.

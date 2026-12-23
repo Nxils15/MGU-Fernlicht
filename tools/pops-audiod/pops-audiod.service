@@ -1,0 +1,28 @@
+# Tondienst der App Pops, installiert vom MGU Store (tools/pops-audiod/component.json).
+# Nach iconix-audiod.service von Sound Drive (MIT, siehe NOTICE).
+[Unit]
+Description=Pops audio service (experimental)
+After=oapcontroller.service
+RequiresMountsFor=/var/opt
+# geht es gar nicht, nach zehn Versuchen aufgeben (bis zum naechsten Start der Headunit)
+StartLimitIntervalSec=600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=root
+RuntimeDirectory=pops-audiod
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh /var/opt/pops-audiod/current/pops-audiod.sh
+Restart=always
+RestartSec=5
+Nice=5
+# nicht vor der Bedienoberflaeche der Headunit
+Slice=standard.slice
+# der Mischer (mix.py) setzt seine Echtzeit-Prioritaet selbst
+LimitRTPRIO=10
+# ein Absturz startet diesen Dienst neu, nie die Headunit (wie es mgu-deploy vorgibt)
+LimitCORE=1
+
+[Install]
+WantedBy=oapcontroller.service

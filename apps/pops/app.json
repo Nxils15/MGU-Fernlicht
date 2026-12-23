@@ -1,0 +1,37 @@
+{
+  "id": "pops",
+  "title": "Pops",
+  "description": "Leichtes Blubbern aus den Lautsprechern, wenn du vom Gas gehst. L\u00e4uft zur CarPlay-Musik dazu. Braucht das Tool Pops Audio.",
+  "version": "1.0.0",
+  "vendor": "custom",
+  "loggingId": "POPS",
+  "iconGlyph": "PO",
+  "mguHmi": ["ID7"],
+  "requires": { "pops-audiod": "1.0.0", "mgu-python": "1.0.2", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "autostart": true,
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "engine torque: tells lifting off from cruise control",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.powertrain.AcceleratorPedal": {
+      "_optional": "accelerator pedal",
+      "AngleAcceleratorPedal": "s"
+    }
+  },
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Pops", "buttons": [["BTN_SETTINGS", "Settings"]] }
+  ],
+  "settings": [
+    { "key": "on", "label": "Pops", "type": "bool", "default": true },
+    { "key": "style", "label": "Klang", "type": "choice", "default": "soft",
+      "options": [["soft", "Dezent"], ["sport", "Sportlich"], ["rally", "Rallye"]] },
+    { "key": "level", "label": "Lautst\u00e4rke", "type": "choice", "default": "50",
+      "options": [["25", "25 %"], ["50", "50 %"], ["75", "75 %"], ["100", "100 %"]] },
+    { "key": "wide", "label": "Breiter Klang", "type": "bool", "default": true },
+    { "key": "shift", "label": "Auch beim Schalten", "type": "bool", "default": false }
+  ]
+}
