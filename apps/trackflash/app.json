@@ -1,0 +1,45 @@
+{
+  "id": "trackflash",
+  "title": "Track Flash",
+  "description": "Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Nur auf der Rennstrecke.",
+  "version": "0.2.0",
+  "vendor": "custom",
+  "loggingId": "TRFL",
+  "iconGlyph": "TF",
+  "mguHmi": ["ID7"],
+  "requires": { "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "autostart": true,
+  "signals": {
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs",
+      "statusLightStatus": "rs"
+    },
+    "de.bmw.body.Light": {
+      "_optional": "main beam mode: helps to tell the flasher from the high beam",
+      "LampExterior2": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: track mode off",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    }
+  },
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Track Flash", "buttons": [["BTN_SETTINGS", "Settings"]] }
+  ],
+  "settings": [
+    { "key": "trigger", "label": "Hebel", "type": "choice", "default": "hold", "hidden": true,
+      "options": [["hold", "Halten"], ["taphold", "Tippen + halten"], ["tap", "Antippen"]] },
+    { "key": "lights", "label": "Lichter", "type": "choice", "default": "together", "hidden": true,
+      "options": [["together", "Zusammen"], ["alternate", "Abwechselnd"], ["high", "Fernlicht"], ["fog", "Nebler"]] },
+    { "key": "flashMs", "label": "Blitzdauer", "type": "choice", "default": "80",
+      "options": [["60", "60 ms"], ["80", "80 ms"], ["100", "100 ms"], ["150", "150 ms"]] },
+    { "key": "salvo", "label": "Blitze pro Antippen", "type": "choice", "default": "4",
+      "options": [["3", "3"], ["4", "4"], ["6", "6"], ["10", "10"]] }
+  ]
+}
