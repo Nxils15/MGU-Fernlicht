@@ -2,7 +2,7 @@
   "id": "trackflash",
   "title": "Track Flash",
   "description": "Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Nur auf der Rennstrecke.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "vendor": "custom",
   "loggingId": "TRFL",
   "iconGlyph": "TF",

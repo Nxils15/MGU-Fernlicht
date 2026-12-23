@@ -49,6 +49,22 @@ async function background(bg) {
     const flasher = new Flasher({ diag, log, allowed });
     const useKnown = () => { stalk.pick = known.pick; flasher.clearMs = known.clear || CLEAR_MS; flasher.misses = known.misses || 1; };
     useKnown();
+    // abgelehnt: was das Auto gerade meldet, gehoert ins Protokoll; einmal nachsehen, was es sonst zu den Lampen sagt
+    let asked = false;
+    flasher.on('refused', () => {
+        log.info('trackflash: dabei: Zustand ' + stateName(st.cond) + ', ' + JSON.stringify(stalk.values).slice(0, 900));
+        if (asked) return;
+        asked = true;
+        const look = () => { if (flasher.running || st.wizard) setTimeout(look, 1000); else if (parked.moving() || allowed()) asked = false; else flasher.survey('nach der Ablehnung').catch(() => {}); };
+        setTimeout(look, 1500);
+    });
+    /** Was der Fahrer bei NRC 22 tun kann; null, wenn zuletzt nichts abgelehnt wurde. */
+    const hint = () => {
+        const r = flasher.refusal;
+        if (!r || r.nrc !== 'NRC 22' || Date.now() - r.at > 600000) return null;
+        return st.cond !== undefined && st.cond < 10 ? 'NRC 22: Dein Auto erlaubt es gerade nicht. Der Motor ist aus: erst starten.'
+            : 'NRC 22: Dein Auto erlaubt es gerade nicht. Abblendlicht an, Fernlichtassistent aus?';
+    };
     const listeners = [];
     const changed = () => listeners.forEach((f) => f());
     flasher.on('change', changed);
@@ -125,6 +141,7 @@ async function background(bg) {
         log.info('trackflash: Streckenmodus ' + (on ? 'an' : 'aus')); changed();
     };
     watchCondition(signals, log, (n) => {
+        st.cond = n;
         const away = isParked(n);
         if (away === st.away) return;
         st.away = away;
@@ -212,10 +229,13 @@ async function background(bg) {
     };
 
     find();
-    return { st, stalk, flasher, parked, known, usable, setTrack, wizard, answer, find: () => { tries = 0; return find(); },
+    return { st, stalk, flasher, parked, known, usable, setTrack, wizard, answer, hint, find: () => { tries = 0; return find(); },
         cancel: () => { cancel = true; flasher.stop('abgebrochen'); }, onChange: (f) => listeners.push(f),
         test: () => { if (!parked.moving() && !st.wizard) go({ count: 6 }); } };
 }
+
+/** Der Zustand des Autos in Worten (kit/condition.js). */
+const stateName = (n) => ({ 5: 'Z\u00fcndung aus', 7: 'Z\u00fcndung an, Motor aus', 8: 'startet', 10: 'fahrbereit', 12: 'schaltet ab' }[n] || (n === undefined ? 'unbekannt' : 'geparkt')) + (n === undefined ? '' : ' (' + n + ')');
 
 const WHY = {
     pull: ['Beim Ziehen hat sich kein Lichtsignal ge\u00e4ndert.', 'Motor an? Dann noch einmal einlernen.'],
@@ -238,7 +258,7 @@ mgu.run({
         const dot = (cv, t, y, ok, text) => { cv.arc(52, y - 6, 0, 7, 0, 360, ok ? GREEN : t.crit); cv.text(text, 72, y, 19, ok ? t.text : t.dim, lit); };
         const choice = (cv, t, y, key, def, items) => G.segment(cv, t, 796, y, 760, 50, items.map(([k, n]) => ({
             label: n, key: key + '-' + k, on: String(settings.get(key) || def) === k, run: () => { settings.set(key, k, 'user'); return redraw(); } })));
-        const lastText = (l) => (l.n ? l.n + ' Blitze, ' + (l.n / Math.max(0.1, l.ms / 1000)).toFixed(1) + ' pro s, Ende: ' : '') + l.why;
+        const lastText = (l) => (l.n ? l.n + ' Blitze, ' + (l.n / Math.max(0.1, l.ms / 1000)).toFixed(1) + ' pro s, ' + (l.note ? l.note + ', ' : '') + 'Ende: ' : '') + l.why;
 
         function drawTrack(cv, t) {
             const mode = settings.get('trigger') || 'hold', ready = !!flasher.at && b.usable();
@@ -267,7 +287,8 @@ mgu.run({
             }
             const l = flasher.last;
             cv.text(flasher.running ? 'Blitzt ...' : l ? 'Zuletzt: ' + lastText(l) : 'Noch nicht geblitzt.', 796, 460, 19, t.text, lit);
-            if (flasher.noFog) cv.text('Nebler: ' + flasher.noFog, 796, 488, 18, t.warn, lit);
+            if (b.hint()) cv.text(b.hint(), 796, 488, 18, t.warn, lit);
+            else if (flasher.noFog) cv.text('Nebler: ' + flasher.noFog, 796, 488, 18, t.warn, lit);
         }
 
         function drawLearn(cv, t) {
@@ -312,7 +333,9 @@ mgu.run({
             G.button(cv, t, 400, 136, 340, 68, 'Licht neu suchen', () => { b.find(); return redraw(); }, { key: 'find', busy: !!flasher.finding || flasher.running || !!st.wizard });
             cv.text('Licht: ' + flasher.found, 44, 246, 19, t.text, lit);
             if (flasher.last) cv.text('Zuletzt: ' + lastText(flasher.last), 44, 274, 18, t.dim, lit);
-            flasher.report.forEach((s, i) => cv.text(s, 44 + (i % 2) * 350, 316 + Math.floor(i / 2) * 26, 18, t.dim, lit));
+            const no = flasher.refusal;
+            if (no) cv.text('Abgelehnt: ' + no.what + ', ' + no.nrc + ', Auto: ' + stateName(st.cond), 44, 300, 18, t.warn, lit);
+            flasher.report.forEach((s, i) => cv.text(s, 44 + (i % 2) * 350, 334 + Math.floor(i / 2) * 26, 18, t.dim, lit));
             cv.text('Ganzes Protokoll: oben auf Settings, dann QR log.', 44, 480, 18, t.dim, lit);
             G.panel(cv, t, 776, 44, 800, 468, 'Hebel jetzt');
             const s = stalk.state(), name = { pull: 'GEZOGEN', latch: 'DAUERFERNLICHT', rest: 'RUHE', on: 'FERNLICHT AN' }[s] || 'KEIN SIGNAL';

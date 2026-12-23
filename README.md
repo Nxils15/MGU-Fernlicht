@@ -61,7 +61,7 @@ Drei grüne Punkte auf der Seite heißen: Tondienst läuft, Musik läuft, Fahrda
 **Nur für Rennstrecke und Privatgelände.**
 Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Dauerfernlicht bleibt normal.
 
-Version 0.2.0 ist gegen 20 verschieden nachgebildete Autos getestet und läuft in einem F40 118i.
+Version 0.2.0 lief in einem F40 118i. 0.3.0 ist nur gegen nachgebildete Autos getestet.
 
 ## Installieren
 
@@ -81,6 +81,7 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 
 | Was passiert | Was tun |
 |---|---|
+| "NRC 22" | Das Auto erlaubt es gerade nicht. Motor an, Abblendlicht an, Fernlichtassistent aus, Ambient config: Strobe und Lever start aus. Bleibt es dabei: Seite Diagnose abfotografieren |
 | Fernlicht bleibt beim Ziehen an | Bei der Frage "Antippen" oder "Halten, nur Nebler" wählen |
 | Einlernen stellt selbst auf "Antippen" | Dein Auto meldet den Hebel nicht genau genug; Antippen geht trotzdem |
 | "BDC antwortet nicht" oder "lehnt ab" | Seite Diagnose abfotografieren, dazu Settings, QR log |
@@ -93,6 +94,12 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 - Jede Lampe bekommt höchstens einige Zehntelsekunden Zeit; das Auto schaltet sie selbst ab, auch wenn die App abstürzt.
 - Das Abblendlicht wird nicht angesteuert. Höchstens 10 s pro Zug und 1 min in 5 min.
 - Fällt das Hebelsignal aus, hört das Blitzen nach etwa einer Sekunde auf.
+
+## Neu in 0.3.0
+
+- Lehnt das Auto das Fernlicht ab (NRC 22), öffnet die App die Diagnosesitzung einmal neu und versucht es noch einmal.
+  Geht es dann nicht, blitzen die Nebler allein weiter, statt dass gar nichts passiert.
+- Die App sagt, was los ist, und schreibt den Zustand des Autos ins Protokoll.
 
 ## Neu in 0.2.0
 

@@ -46,6 +46,7 @@ class Flasher extends EventEmitter {
         this.noFog = null; this.lag = 200; this.rtt = 300; this.runs = []; this.last = null;
         this.clearMs = CLEAR_MS; this.misses = 1;       // beim Einlernen gemessen
         this.report = [];
+        this.refusal = null;        // zuletzt abgelehnt: { what, nrc, at }
     }
 
     async _ask(target, sid, data, timeoutMs) {
@@ -117,9 +118,17 @@ class Flasher extends EventEmitter {
     }
 
     async _session() {
-        const s = await this._ask(this.at, 0x10, [0x03], 1500);
-        return s && s[0] === 0x50 ? null : 'Diagnosesitzung ' + (s ? 'abgelehnt (NRC ' + hex([s[2]]) + ')' : 'ohne Antwort');
+        for (let i = 0; ; i++) {
+            const s = await this._ask(this.at, 0x10, [0x03], 1500);
+            if (s && s[0] === 0x50) return null;
+            // 22 "Bedingung nicht erfuellt" kann voruebergehen: einmal zurueck in die Grundsitzung und neu
+            if (s && s[2] === 0x22 && !i) { await this._ask(this.at, 0x10, [0x01], 1000); await this.sleep(300); continue; }
+            if (s) this._refused('Diagnosesitzung', 'NRC ' + hex([s[2]]));
+            return 'Diagnosesitzung ' + (s ? 'abgelehnt (NRC ' + hex([s[2]]) + ')' : 'ohne Antwort');
+        }
     }
+
+    _refused(what, nrc) { this.refusal = { what, nrc, at: this.now() }; this.log.info('trackflash: ' + what + ' abgelehnt (' + nrc + ')'); this.emit('refused', this.refusal); }
 
     /**
      * Blitzen. o:
@@ -139,6 +148,10 @@ class Flasher extends EventEmitter {
         const clear = this.clearMs, need = this.misses;
         let n = 0, end = null, highEnd = null, fogEnd = 0, open = false, unsure = false, lost = 0, reopened = false;
         let missed = 0, cycle = 0, counted = -1, echo = 0, lastFlash = 0;
+        // lehnt der BDC das Fernlicht ab (NRC 22), gehen die Nebler allein weiter; beim Messen nicht
+        let mode = o.lights, tried = 0, note = null;
+        const both = (o.lights === 'together' || o.lights === 'alternate') && !o.measure;
+        if (both && o.hold && !this.noFog && this.highOff > t0 && !(this.fogOff > t0)) { mode = 'fog'; note = 'nur Nebler, Fernlicht abgelehnt'; }
         const seen = [];
         const over = () => this._stop || this.allowed() || (this.now() - t0 > MAX_MS ? 'H\u00f6chstdauer 10 s' : null);
         const until = async (t) => { while (this.now() < t && !over()) await this.sleep(Math.min(50, t - this.now())); };
@@ -181,18 +194,18 @@ class Flasher extends EventEmitter {
             open = !end;
             while (!end && n < count) {
                 if ((end = over() || await check(false))) break;
-                const fog = o.lights !== 'high' && !this.noFog && !(this.fogOff > this.now());
-                if (o.lights === 'fog' && !fog) { end = 'Nebler: ' + (this.noFog || 'abgelehnt'); break; }
+                const fog = mode !== 'high' && !this.noFog && !(this.fogOff > this.now());
+                if (mode === 'fog' && !fog) { end = note ? 'Fernlicht und Nebler abgelehnt' : 'Nebler: ' + (this.noFog || 'abgelehnt'); break; }
                 let fogAt = null;
                 if (fog) {
                     await until(fogEnd + DARK_MS);
-                    if ((end = over() || (o.lights === 'fog' ? await check(true) || over() : null))) break;
+                    if ((end = over() || (mode === 'fog' ? await check(true) || over() : null))) break;
                     // zusammen: das Nebellicht bleibt an, bis auch der Fernlichtblitz endet (lag: gemessener Abstand)
-                    const ms = o.lights === 'together' ? on + this.lag : on;
+                    const ms = mode === 'together' ? on + this.lag : on;
                     fogEnd = this.now() + 1500 + ms;
                     const r = await this._fn(FOG, ms);
                     fogEnd = this.now() + ms;
-                    if (o.lights === 'fog') cycle++;
+                    if (mode === 'fog') cycle++;
                     if (r === true) fogAt = this.now();
                     if (typeof r === 'string' && /NRC (12|22|31)/.test(r)) {
                         // 12 / 31: gibt es nicht. 22: gerade nicht erlaubt, spaeter noch einmal versuchen
@@ -201,10 +214,22 @@ class Flasher extends EventEmitter {
                         this.log.info('trackflash: Nebellicht abgelehnt (' + r + ')');
                     } else if ((end = await sent(r))) break;
                 }
-                if (o.lights !== 'fog') {
+                if (mode !== 'fog') {
                     if ((end = over() || await check(true) || over())) break;
+                    const before = highEnd;
                     unsure = true; highEnd = this.now() + 1500 + on;      // solange keine Antwort da ist
                     const r = await this._fn(HIGH, on);
+                    if (r === 'NRC 22') {
+                        // es hat nicht geblitzt. Vielleicht ist die Sitzung weg: einmal neu oeffnen und noch einmal
+                        highEnd = before; unsure = false;
+                        if (!tried++) { if ((end = await this._session())) break; continue; }
+                        this.highOff = this.now() + 5000; this._refused('Fernlicht', r);
+                        if (!both || fogAt === null) { end = 'Fernlicht abgelehnt (NRC 22)'; break; }
+                        mode = 'fog'; note = 'nur Nebler, Fernlicht abgelehnt'; cycle++; n++;
+                        await until(lastFlash + PERIOD_MS); lastFlash = this.now();
+                        continue;
+                    }
+                    if (r === true) tried = 0;
                     highEnd = this.now() + on; unsure = r === null; cycle++;
                     if ((end = await sent(r))) break;
                     if (r === true && fogAt !== null) this.lag = Math.max(50, Math.min(LAG_MAX, Math.round(this.lag * 0.5 + (this.now() - fogAt) * 0.5)));
@@ -245,9 +270,9 @@ class Flasher extends EventEmitter {
             }
             const t1 = this.now();
             this.runs = this.runs.filter((r) => r[1] > t1 - WINDOW_MS).concat([[t0, t1]]);
-            this.last = { n, ms: t1 - t0, why: end || 'fertig', echo, seen };
+            this.last = { n, ms: t1 - t0, why: end || 'fertig', echo, seen, note };
             this.running = false; this.endedAt = t1;
-            this.log.info('trackflash: ' + n + ' Blitze in ' + this.last.ms + ' ms, Ende: ' + this.last.why + ', Nebel vor Fern ' + this.lag + ' ms, Nachlauf ' + clear
+            this.log.info('trackflash: ' + n + ' Blitze in ' + this.last.ms + ' ms, Ende: ' + this.last.why + (note ? ' (' + note + ')' : '') + ', Nebel vor Fern ' + this.lag + ' ms, Nachlauf ' + clear
                 + ' ms' + (o.measure === 'echo' ? ', gemessen ' + echo + ' ms' : '') + (seen.length ? ', Hebel gesehen ' + seen.map((x) => (x === null ? '-' : x)).join(' ') : ''));
             this.emit('change');
         }
