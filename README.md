@@ -1,9 +1,11 @@
 # MGU-Fernlicht
 
-Zwei Apps für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40:
+Vier Apps für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40:
 
 - **Track Flash**: Lichthupe ziehen und halten, Fernlicht und Nebler blitzen. Nur für Rennstrecke und Privatgelände.
 - **Pops**: leichtes Blubbern aus den Lautsprechern, wenn du vom Gas gehst, zur laufenden CarPlay-Musik dazu.
+- **Track Day**: Coach für die Rennstrecke. Reifen warm? Druck zu hoch? Zeit für eine Abkühlrunde?
+- **Stage 1**: zeichnet Vollgasfahrten vor und nach dem Tuning auf, vergleicht sie und warnt, wenn etwas aus der Reihe fällt.
 
 Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`, Branch `main`. Die Quelle
 `cauliflowermossgrape/idrive7-apps` muss drin bleiben: von dort kommen GPU renderer (ab 2.1.18) und Controller gate
@@ -125,8 +127,71 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 - Fragte den Hebel den ganzen Tag 10 Mal pro Sekunde ab, auch wenn der Streckenmodus aus war.
 - Neu: Einlernen misst das Blitzen gleich mit, Tagfahrlicht, nur Nebler, Zahl der Blitze pro Antippen, Umlaute.
 
+# Track Day
+
+Version 1.0.0 ist am PC gegen einen nachgebildeten Streckentag getestet, aber **noch nie auf einem echten Auto**. Die App
+liest nur Werte mit, die das Auto ohnehin verschickt. Sie sendet nichts.
+
+- **Coach**: eine große Ansage, das Wichtigste zuerst: Reifen verliert Luft, Motor oder Öl überhitzt, Abkühlrunde,
+  Reifen zu warm oder noch kalt, Öl noch kalt, Sprit knapp, Druck zu hoch. Dazu Reifen, Öl, Wasser, Sprit und Stintzeit.
+- Ein Stint beginnt von selbst, sobald du etwa 20 Sekunden flott fährst, und endet beim Ausrollen. Der Knopf geht auch.
+- **Reifendruck**: nach einem Stint mit warmen Reifen steht da, auf welchen Druck du jetzt an der Box und am nächsten
+  Morgen am kalten Reifen stellst, damit er warm am Ziel liegt. Nie unter 2,0 bar am kalten Reifen.
+- **Protokoll**: die letzten 20 Stints mit Dauer, Höchsttempo, Querkraft und Höchstwerten.
+- Einstellbar: Minuten bis zur Abkühlrunde, Öl-Grenze, Zieldruck vorne und hinten.
+
+Gut zu wissen: Gemessen wird die Luft im Reifen, nicht die Lauffläche; der Wert kommt verspätet und liegt tiefer. Alle
+Grenzen sind Richtwerte (Reifen warm ab 45 °C, zu warm ab 95 °C, Kühlwasser ab 112 °C). Prüfe den Druck mit einem
+Luftdruckprüfer und **pumpe vor der Heimfahrt wieder auf**. Meldet dein Auto keine Reifenwerte, bleibt dieser Teil leer.
+
+# Stage 1
+
+Version 1.0.0 ist am PC gegen einen nachgebildeten 118i mit bekannter Leistung und eingebauten Defekten getestet, aber
+**noch nie auf einem echten Auto**.
+
+## So geht es
+
+1. **Vor dem Tuning**: unter "Motor ist gerade" steht **Serie**. Warm fahren (Öl ab 80 °C), Gang von Hand halten, dann
+   Vollgas von etwa 2500 bis 6000 U/min. Drei bis fünf Mal, möglichst auf derselben Strecke in dieselbe Richtung.
+2. **Nach dem Tuning** auf **Stage 1** umstellen und dasselbe im selben Gang wiederholen.
+3. **Vergleich** zeigt beide Kurven und den Gewinn. **Wächter** prüft ab jetzt jede Vollgasfahrt gegen die ersten fünf.
+
+Aufgezeichnet wird von selbst, die App muss nicht offen sein. Es zählt nur Vollgas in einem Gang über mindestens 1500
+U/min. **Nur dort messen, wo Tempo und Verkehr es erlauben**; auf den Bildschirm schaust du danach.
+
+## Was der Wächter ansieht
+
+| Wert | Gelb | Rot |
+|---|---|---|
+| Leistung | etwa 5 % unter Referenz | etwa 10 % darunter |
+| Ladedruck zum Soll | 0,15 bar zu wenig, 0,20 zu viel | 0,30 / 0,35 |
+| Benzindruck | 12 % unter Referenz | 25 % |
+| Klopfregelung | ab 3° Rücknahme | ab 6° |
+| Zündaussetzer | ab 3 in einer Fahrt | ab 20 |
+| Ladeluft | ab 60 °C | ab 75 °C |
+| Öl | ab 125 °C, oder kalt unter 70 °C | ab 135 °C |
+| Kühlwasser | ab 112 °C | ab 118 °C |
+
+Drei gelbe Motorwerte zugleich ergeben Rot. Das sind Richtwerte, keine Vorgaben von BMW: Frag deinen Tuner nach den
+Grenzen für sein Kennfeld. Nach einem neuen Kennfeld auf **Referenz neu** drücken.
+
+## Gut zu wissen
+
+- Die PS sind aus Beschleunigung, Tempo und Gewicht gerechnet. Der Unterschied vorher/nachher ist aussagekräftiger als
+  die Zahl selbst; Wind und Steigung machen einige Prozent aus. Deshalb mehrere Fahrten.
+- Das Gewicht in den Settings einmal einstellen und dann so lassen: Fahrten mit anderem Gewicht werden nicht gemischt.
+- Welche Motorwerte es gibt, hängt vom Motorsteuergerät ab. Was fehlt, steht als "nicht lesbar" da. Bei einer
+  Tuning-Box statt eines Kennfelds sieht das Steuergerät verfälschte Werte, der Wächter ist dann nur bedingt brauchbar.
+- Diagnose nur lesend: Die App nutzt eine Verbindung, die alles außer Lesen ablehnt. Gefragt wird einmal bei laufendem
+  Motor, etwa alle 15 Minuten der Luftdruck, und während und kurz nach einer Vollgasfahrt. Codiert wird nichts.
+- Zusammen mit Track Flash auf der Strecke: "Motorwerte mitlesen" ausschalten, sonst teilen sich beide die Verbindung und
+  das Blitzen beim Fahren wird langsamer.
+
 # Entwickeln
 
+- Track Day und Stage 1: `node test/strecke/trackday.js` (ein Streckentag), `node test/strecke/stage1.js` (Serie, Stage 1,
+  Defekte). `coach.js` Ansagen und Druck, `pulls.js` Fahrten und Vergleich, `watch.js` Urteile, `ecu.js` Motorwerte,
+  `live.js` Fahrdaten (in beiden Apps gleich), `physics.js` Leistung (aus Virtual Dyno).
 - Track Flash: `node test/test.js`, `node test/app.js` (`V=1` zeigt das Protokoll). `stalk.js` Hebel, `flasher.js` Licht,
   `heads.js` Weg für die Fahrt,
   `main.js` Oberfläche und Einlernen.
@@ -138,6 +203,8 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 
 Mischer und Dienst von Pops stammen aus Sound Drive von Nico1003, die schnelle Suche aus TomWrks Sound, beide MIT (siehe
 `tools/pops-audiod/NOTICE`).
+
+Leistungsrechnung (`physics.js`) und die Kennungen der Motorwerte: Virtual Dyno, Live Data und M Vitals aus idrive7-apps.
 
 Basis: MGU App Kit und Ambient config aus idrive7-apps von cauliflowermossgrape, MIT (siehe `LICENSE`).
 Kein BMW-Produkt.

@@ -1,0 +1,61 @@
+{
+  "id": "stage1",
+  "title": "Stage 1",
+  "description": "Zeichnet Vollgasfahrten vor und nach dem Tuning auf, vergleicht die Leistung und warnt, wenn Ladedruck, Benzindruck, Klopfen oder Temperaturen aus der Reihe fallen. Liest nur mit.",
+  "version": "1.0.0",
+  "vendor": "custom",
+  "loggingId": "STG1",
+  "iconGlyph": "S1",
+  "mguHmi": ["ID7"],
+  "requires": { "mgu-python": "1.0.2", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0" },
+  "autostart": true,
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "statusLongitudinalAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "engine torque as the engine unit reports it",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.powertrain.AcceleratorPedal": {
+      "_optional": "accelerator pedal: only full throttle counts",
+      "AngleAcceleratorPedal": "s"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "the gear a pull was made in",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "_optional": "outside temperature: air density",
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car locked and left: the diagnostic link sends nothing, so it can sleep",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_optional": "read-only diagnostics: boost, rail pressure, knock control, charge air, misfires",
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": ["sendTasuRequest"],
+      "_broadcasts": ["sendTasuResponse"]
+    }
+  },
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Stage 1", "buttons": [["BTN_SETTINGS", "Settings"]] }
+  ],
+  "settings": [
+    { "key": "tag", "label": "Motor ist gerade", "type": "choice", "default": "serie", "options": [["serie", "Serie"], ["stage1", "Stage 1"]] },
+    { "key": "watch", "label": "Motorwerte mitlesen", "type": "bool", "default": true },
+    { "key": "weight", "label": "Gewicht mit Fahrer und Sprit", "type": "number", "unit": "kg", "default": 1450, "steps": [1350, 1400, 1450, 1500, 1550, 1600, 1650, 1700, 1750, 1800] },
+    { "key": "loss", "label": "Antriebsverluste", "type": "number", "unit": "%", "default": 15, "steps": [10, 12, 15, 18, 20] }
+  ]
+}
