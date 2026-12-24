@@ -10,6 +10,9 @@
  *   lose      jede wievielte Diagnoseantwort verloren geht;  fog22 / noFog: Nebler gerade nicht / gar nicht
  *   high22    Fernlicht: 'immer' abgelehnt (NRC 22), 'sitzung': bis die Sitzung neu geoeffnet wird, Zahl: bis dahin
  *   stand     'licht' / 'sitzung': der BDC lehnt die Lampen / schon die Sitzung ab, sobald das Auto faehrt
+ *   flm       {} : LED-Scheinwerfer (FLM02) mit 15 Kanaelen, 7 Abblendlicht, 8 Fernlicht. fest: beim Ziehen nicht dunkel zu
+ *             stellen; folgt: das Hebelsignal folgt ihnen; mit: das Abblendlicht geht mit aus; nein: lehnen ab;
+ *             aus: Abblendlicht aus; stumm: antworten ab dann nicht mehr; ch: anderer Kanal
  */
 const path = require('path'), fs = require('fs'), os = require('os'), Module = require('module');
 const R = path.join(__dirname, '..');
@@ -57,7 +60,13 @@ function car(o) {
     const drop = (t) => typeof o.solid === 'number' && c.lit.some((l) => l.fn === HIGH && t >= l.off && t < l.off + o.solid);
     /** Brennt das Fernlicht wirklich? */
     c.beam = (t) => own(t) || (lever(t) !== 'rest' && !drop(t));
-    const sigAt = (t) => { const x = t - o.lag; return c.beam(x) ? (lever(x) === 'rest' ? 'own' : lever(x)) : 'rest'; };
+    /** Scheinwerfer k (0 links, 1 rechts): was seine Diagnose gerade stellt (PWM), oder null: das Auto bestimmt. */
+    const F = o.flm, cmd = [[], []]; c.cmd = cmd;
+    const forced = (k, t) => { let x = null; cmd[k].forEach((y) => { if (y.t <= t) x = y; }); return x && x.pwm !== null && t < x.t + 1000 ? x.pwm : null; };
+    c.head = (k, t) => { const p = forced(k, t), native = lever(t) !== 'rest'; return p === null ? (native ? 75 : 0) : p === 0 && native && F.fest ? 75 : p; };
+    c.low = (k, t) => (F.aus ? 0 : F.mit && forced(k, t) === 0 ? 0 : 60);
+    c.headBlinks = (k, from, to) => { let m = 0, was = c.head(k, from) > 0; for (let t = from; t < to; t += 5) { const b = c.head(k, t) > 0; if (b && !was) m++; was = b; } return m; };
+    const sigAt = (t) => { const x = t - o.lag; if (F && F.folgt && lever(x) === 'rest' && (c.head(0, x) || c.head(1, x))) return 'own'; return c.beam(x) ? (lever(x) === 'rest' ? 'own' : lever(x)) : 'rest'; };
     const V = { rest: ['AUS', 'OFF_MAB'], own: ['EIN', 'ON_MAB_MODE_2'], pull: ['EIN', c.o.day ? 'ON_MAB_MODE_4' : 'ON_MAB_MODE_3'], latch: ['EIN', 'ON_MAB_MODE_1'] };
     const vals = (s) => (o.same && s !== 'rest' ? ['EIN', 'ON_MAB_MODE_1'] : s === 'pull' ? ['EIN', c.o.day ? 'ON_MAB_MODE_4' : 'ON_MAB_MODE_3'] : V[s]);
     let cb = {}, resp = null, avail = null, busyTill = 0, count = 0, last = o.quiet ? 'rest' : null;
@@ -83,6 +92,17 @@ function car(o) {
             let u = [0x7F, sid, 0x31];
             if (sid === 0x22 && d[0] === 0xD5 && to === 0x40) u = o.bdc || [0x62, 0xD5, 0x42].concat(new Array(19).fill(0));
             if (sid === 0x22 && d[1] === 0xDB) u = [0x62, 0xD6, 0xDB].concat(new Array(75).fill(1));
+            const k = to - 0x43;
+            if (F && (k === 0 || k === 1)) {
+                if (F.stumm && now >= F.stumm) return 'NO_ERROR';
+                const HB = F.ch || 8;
+                if (sid === 0x22 && d[1] === 0xDB) { u = [0x62, 0xD6, 0xDB]; for (let i = 1; i <= 15; i++) { const p = i === 7 ? c.low(k, now) : i === HB ? c.head(k, now) : 0; u.push(p, p ? 3 : 0, p ? 0xE8 : 0, 12, 0); } }
+                else if (sid === 0x22) u = [0x7F, 0x22, 0x31];
+                else if (sid === 0x10) { u = [0x50, d[0]]; if (d[0] === 1) cmd[k].push({ t: now + o.rtt - 40, pwm: null }); }
+                else if (sid === 0x31) { u = F.nein ? [0x7F, 0x31, 0x22] : [0x71].concat(d.slice(0, 3)); if (!F.nein && d[3] === undefined) cmd[k].push({ t: now + o.rtt - 40, pwm: null }); else if (!F.nein) { if (d[3] !== HB) throw new Error('falscher Kanal ' + d[3]); cmd[k].push({ t: now + o.rtt - 40, pwm: d[4] }); } }
+                setTimeout(() => resp({ errorCode: 'NO_ERROR', udsResponse: Buffer.from([0, 0, 0, 0, 0, 0, to, 0, 0].concat(u)) }), o.rtt - 20);
+                return 'NO_ERROR';
+            }
             if (sid === 0x10) { u = (o.stand === 'sitzung' && c.kmh > 3 && d[0] === 3) || o.noSession && d[0] === 3 && (o.noSession === true || o.noSession-- > 0) ? [0x7F, 0x10, 0x22] : [0x50, d[0]]; if (d[0] === 3 && c.opens++ % 2) c.fresh = true; if (d[0] === 1) { c.opens = 0; c.fresh = false; } }
             if (sid === 0x2E) {
                 const ms = ((d[4] << 8) | d[5]) * 10; u = [0x6E, 0xD5, 0x42];

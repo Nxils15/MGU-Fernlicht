@@ -15,6 +15,7 @@ const Parked = require('./kit/parked');
 const { watchCondition, isParked } = require('./kit/condition');
 const { Stalk, Learn, Trigger, flatten, pickOf } = require('./stalk');
 const { Flasher, clearOf, holdOf, CLEAR_MS } = require('./flasher');
+const { Heads, pickChannel, sameRest, roadOf, lit: lampOn } = require('./heads');
 
 const W = 1600, H = 520;
 const TABS = ['Strecke', 'Einlernen', 'Diagnose'];
@@ -23,13 +24,13 @@ const POLL_MS = 100;
 const LIGHTS = 'Vehicle2.statusLightStatus', LAMPS = 'Light.LampExterior2';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Gelerntes: { pick, clear, misses }; alles fehlt, solange nicht eingelernt ist. */
+/** Gelerntes: { pick, clear, misses }, dazu road (heads.js: der Weg fuer die Fahrt); alles fehlt, solange nicht eingelernt ist. */
 function load(file) {
     try {
         const x = JSON.parse(fs.readFileSync(file, 'utf8'));
         const num = (v, lo, hi) => (typeof v === 'number' && v >= lo && v <= hi ? v : null);
-        return { pick: pickOf(x.pick), clear: num(x.clear, 50, 1000), misses: num(x.misses, 1, 3) };
-    } catch (e) { return { pick: null, clear: null, misses: null }; }
+        return { pick: pickOf(x.pick), clear: num(x.clear, 50, 1000), misses: num(x.misses, 1, 3), road: roadOf(x.road) };
+    } catch (e) { return { pick: null, clear: null, misses: null, road: null }; }
 }
 
 async function background(bg) {
@@ -38,7 +39,7 @@ async function background(bg) {
     diag.quiet = true; diag.busyLog = false;
     const parked = Parked.watch(bg, log);
     const file = bg.dataDir ? path.join(bg.dataDir, 'hebel.json') : null;
-    const known = file ? load(file) : { pick: null, clear: null, misses: null };
+    const known = file ? load(file) : { pick: null, clear: null, misses: null, road: null };
     const save = () => { try { if (file) fs.writeFileSync(file, JSON.stringify(known)); } catch (e) { log.warn('trackflash: nicht gespeichert: ' + e); } };
 
     // wizard: { step, of, text, left() } solange eingelernt wird; learned: { ok, lines, ask } danach
@@ -46,8 +47,8 @@ async function background(bg) {
     const mode = () => settings.get('trigger') || 'hold';
     const stalk = new Stalk(known.pick), trigger = new Trigger(mode());
     const allowed = () => (st.panic ? 'Stop all' : st.away ? 'niemand im Auto' : null);
-    const flasher = new Flasher({ diag, log, allowed });
-    const useKnown = () => { stalk.pick = known.pick; flasher.clearMs = known.clear || CLEAR_MS; flasher.misses = known.misses || 1; };
+    const flasher = new Flasher({ diag, log, allowed }), heads = new Heads(flasher);
+    const useKnown = () => { stalk.pick = known.pick; flasher.clearMs = known.clear || CLEAR_MS; flasher.misses = known.misses || 1; heads.road = known.road; };
     useKnown();
     // abgelehnt: was das Auto gerade meldet, gehoert ins Protokoll; einmal nachsehen, was es sonst zu den Lampen sagt
     let asked = false;
@@ -62,7 +63,9 @@ async function background(bg) {
     /** Was der Fahrer bei NRC 22 tun kann; null, wenn zuletzt nichts abgelehnt wurde. */
     const hint = () => {
         const r = flasher.refusal;
-        if (st.standOnly) return 'Beim Fahren erlaubt dein Auto das Blitzen nicht (NRC 22), nur im Stand.';
+        if (heads.bad) return heads.bad + ': Headunit neu starten.';
+        if (st.standOnly && !known.road) return 'Beim Fahren abgelehnt (NRC 22). Seite Einlernen: "F\u00fcr die Fahrt einrichten".';
+        if (st.standOnly) return null;
         if (!r || r.nrc !== 'NRC 22' || Date.now() - r.at > 600000) return null;
         return st.cond !== undefined && st.cond < 10 ? 'NRC 22: Dein Auto erlaubt es gerade nicht. Der Motor ist aus: erst starten.'
             : 'NRC 22: Dein Auto erlaubt es gerade nicht. Abblendlicht an, Fernlichtassistent aus?';
@@ -110,6 +113,19 @@ async function background(bg) {
             if (!(s === 'pull' || (s === 'on' && !stalk.pick)) || !st.track || flasher.running) return;
         }
     };
+    /** Waehrend der Fahrt: direkt ueber die Scheinwerfer. */
+    const roadRun = async (what) => {
+        const o = { lever, alternate: settings.get('lights') === 'alternate' };
+        if (what === 'salvo') { await heads.run(Object.assign(o, { count: +settings.get('salvo') || 4 })); return; }
+        if (known.road.hold) {
+            // schnell losgelassen und wieder gezogen: gleich weiter
+            for (let r; ;) { r = await heads.run(Object.assign(o, { hold: true })); if (!r || r.why !== 'losgelassen' || !st.track || flasher.running || stalk.state() !== 'pull') return; }
+        }
+        // beim gehaltenen Hebel geht es nicht: nach dem Loslassen eine Salve
+        const to = Date.now() + 3000;
+        while (stalk.state() !== 'rest' && Date.now() < to) await wait(50);
+        if (stalk.state() === 'rest' && st.track) await heads.run(Object.assign(o, { count: +settings.get('salvo') || 4 }));
+    };
     const onValues = (v, at) => {
         const t = Date.now();
         stalk.update(v, at);
@@ -118,6 +134,7 @@ async function background(bg) {
         if (st.wizard || flasher.running || (flasher.endedAt !== null && t - flasher.endedAt < 150)) { trigger.reset(t); return; }
         const what = trigger.feed(stalk.state(), t);
         if (!what || !st.track || !usable()) return;
+        if (known.road && parked.moving()) { roadRun(what).catch((e) => log.warn('trackflash: ' + (e && e.stack || e))); return; }
         // das Auto lehnt es beim Fahren ab: nichts senden, der Hebel ist eine normale Lichthupe
         if (st.standOnly && parked.moving()) return;
         if (what === 'salvo') go({ count: +settings.get('salvo') || 4, abort: !!known.clear });
@@ -228,6 +245,82 @@ async function background(bg) {
             changed();
         }
     }
+    /**
+     * Fuer die Fahrt einrichten (heads.js), im Stand: am Scheinwerfer ablesen, welcher Kanal beim Ziehen angeht, ob er
+     * sich beim gehaltenen Hebel dunkel stellen laesst, und ob das Abblendlicht dabei unveraendert bleibt.
+     */
+    async function wizardRoad() {
+        if (st.wizard || flasher.running) return;
+        if (parked.moving()) { st.learned = { ok: false, lines: ['Einrichten geht nur im Stand.'] }; changed(); return; }
+        setTrack(false);
+        cancel = false; st.learned = null; heads.bad = null;
+        const of = 4, no = (a, b) => { st.learned = { ok: false, lines: b ? [a, b] : [a] }; };
+        let open = false;
+        const back = async () => { if (!open) return true; open = false; return heads.release(); };
+        const pulled = async (ms) => { const to = Date.now() + ms; while (stalk.state() !== 'pull' && Date.now() < to) { await read(); await hold(50); } return stalk.state() === 'pull'; };
+        const resting = async (ms) => { const to = Date.now() + ms; while (stalk.state() !== 'rest' && Date.now() < to) { await read(); await hold(50); } return stalk.state() === 'rest'; };
+        say(1, of, 'Hebel LOSLASSEN', 4000);
+        try {
+            await hold(1500);
+            if (!(await resting(4000))) return no('Der Hebel ist nicht in Ruhe.', 'Dauerfernlicht aus, dann noch einmal.');
+            const rest = await heads.read('Ruhe');
+            if (!rest) return no('Deine Scheinwerfer antworten nicht wie erwartet. Die Fahrt geht damit nicht.', 'Schick ein Foto der Seite Diagnose.');
+            if (!rest.every((s) => s.some(lampOn))) return no('Das Abblendlicht ist aus.', 'Bitte einschalten: Die App pr\u00fcft, dass es beim Blitzen an bleibt.');
+            say(2, of, 'ZIEHEN und HALTEN, bis die Anzeige wechselt', 12000);
+            if (!(await pulled(7000))) return no('Der Hebel wurde nicht gezogen.', 'Bitte noch einmal.');
+            await hold(700);
+            const pull = await heads.read('gezogen'), w = pull && pickChannel(rest, pull);
+            if (stalk.state() !== 'pull') return no('Der Hebel wurde zu fr\u00fch losgelassen.', 'Bitte noch einmal.');
+            if (!w) return no('Der Fernlicht-Kanal war nicht eindeutig zu finden.', 'Schick ein Foto der Seite Diagnose.');
+            log.info('trackflash: Fernlicht-Kanal ' + w.ch + ', PWM ' + w.pwm.join('/'));
+            // gehaltener Hebel: dunkel stellen und zurueck, dabei mitlesen
+            let refused = null, dark = null, bright = null, seen = true;
+            open = true;
+            for (const a of [0x43, 0x44]) refused = refused || await heads.session(a);
+            for (const k of [0, 1]) { if (!refused) { const r = await heads.set(k, 0, w); if (r !== true) refused = r || 'keine Antwort'; } }
+            if (!refused) { dark = await heads.read('dunkel gestellt'); await read(); seen = seen && stalk.state() === 'pull'; }
+            for (const k of [0, 1]) { if (!refused) { const r = await heads.set(k, 1, w); if (r !== true) refused = r || 'keine Antwort'; } }
+            if (!refused) { bright = await heads.read('hell gestellt'); await read(); seen = seen && stalk.state() === 'pull'; }
+            const given = await back();
+            if (refused) return no('Die Scheinwerfer lehnen ab: ' + refused, 'Schick ein Foto der Seite Diagnose.');
+            if (!given || !dark || !bright) return no('Die Scheinwerfer haben nicht zuverl\u00e4ssig geantwortet.', 'Bitte noch einmal.');
+            if (!sameRest(rest, dark, w.ch) || !sameRest(rest, bright, w.ch)) return no('Das Abblendlicht hat sich mit ver\u00e4ndert. Die Fahrt bleibt deshalb gesperrt.');
+            const over = dark.every((s) => !lampOn(s[w.ch - 1]));
+            say(3, of, 'LOSLASSEN, H\u00e4nde weg: es blitzt', 9000);
+            if (!(await resting(6000))) return no('Der Hebel wurde nicht losgelassen.', 'Bitte noch einmal.');
+            await hold(1200);
+            // ohne Hebel blitzen: folgt das Hebelsignal? Dann waere das Loslassen nicht zu erkennen
+            let quiet = true, busy = true;
+            heads.road = { ch: w.ch, pwm: w.pwm, hold: false };
+            const run = heads.run({ lever, count: 4 }).then((r) => { busy = false; return r; });
+            while (busy) { await wait(50); if (stalk.state() !== 'rest') quiet = false; }
+            const r = await run;
+            if (stopWhy()) throw new Error(stopWhy());
+            if (!r || r.n < 4) return no('Blitzen ging nicht: ' + (r ? r.why : 'Fehler') + '.', 'Schick ein Foto der Seite Diagnose.');
+            say(4, of, 'Pr\u00fcfe das Abblendlicht', 3000);
+            await hold(1500);
+            const after = await heads.read('danach');
+            if (!after || !sameRest(rest, after, w.ch) || after.some((s) => lampOn(s[w.ch - 1]))) return no('Danach war das Licht nicht wieder wie vorher. Die Fahrt bleibt gesperrt.', 'Licht aus und wieder an, dann Motor neu starten.');
+            st.road = { ch: w.ch, pwm: w.pwm, hold: over && seen && quiet };
+            log.info('trackflash: Fahrt: ' + JSON.stringify(st.road) + ' (dunkel ' + over + ', Hebel zu sehen ' + seen + ', ruhig ' + quiet + ')');
+            st.learned = { ok: true, askRoad: true, lines: ['Haben gerade BEIDE Fernlichter geblitzt, links und rechts versetzt?', 'Und blieb das Abblendlicht die ganze Zeit an?'] };
+        } catch (err) {
+            flasher.stop('abgebrochen');
+            no(String(err && err.message || err));
+        } finally {
+            await back();
+            if (!st.learned || !st.learned.askRoad) st.road = null;
+            useKnown();
+            st.wizard = null; trigger.reset(Date.now()); changed();
+        }
+    }
+    const answerRoad = (yes) => {
+        known.road = yes ? roadOf(st.road) : null; st.road = null; useKnown(); save();
+        log.info('trackflash: Fahrt: ' + (yes ? 'best\u00e4tigt' : 'nicht best\u00e4tigt'));
+        st.learned = !yes ? { ok: false, lines: ['Gut, dann bleibt es w\u00e4hrend der Fahrt aus.', 'Schick ein Foto der Seite Diagnose.'] }
+            : { ok: true, lines: ['Eingerichtet. Beim Fahren blitzt jetzt das Fernlicht, links und rechts versetzt' + (known.road.hold ? '.' : ', nach dem Loslassen.'), 'Nur auf der Rennstrecke.'] };
+        changed();
+    };
     /** Die Antwort auf die Frage am Ende: danach steht der passende Modus. */
     const answer = (a) => {
         const say2 = { yes: ['hold', null, 'Halten: blitzt, solange du ziehst.'], fog: ['hold', 'fog', 'Halten: Fernlicht an, die Nebler blitzen dazu.'],
@@ -239,7 +332,7 @@ async function background(bg) {
     };
 
     find();
-    return { st, stalk, flasher, parked, known, usable, setTrack, wizard, answer, hint, find: () => { tries = 0; return find(); },
+    return { st, stalk, flasher, heads, parked, known, usable, setTrack, wizard, wizardRoad, answer, answerRoad, hint, find: () => { tries = 0; return find(); },
         cancel: () => { cancel = true; flasher.stop('abgebrochen'); }, onChange: (f) => listeners.push(f),
         test: () => { if (!parked.moving() && !st.wizard) go({ count: 6 }); } };
 }
@@ -280,7 +373,8 @@ mgu.run({
                 tap: ['Kurz antippen: blitzt nach dem Loslassen.', 'L\u00e4nger ziehen und Dauerfernlicht bleiben normal.'] }[mode];
             cv.text(how[0], 44, 276, 21, t.text, lit); cv.text(how[1], 44, 306, 19, t.dim, lit);
             dot(cv, t, 350, !!flasher.at, 'Licht: ' + flasher.found);
-            if (st.standOnly) dot(cv, t, 410, false, 'Beim Fahren: normale Lichthupe, dein Auto lehnt Blitzen ab');
+            if (b.known.road) dot(cv, t, 410, !b.heads.bad, 'Fahrt: eingerichtet (nur Fernlicht, links und rechts versetzt)');
+            else if (st.standOnly) dot(cv, t, 410, false, 'Fahrt: abgelehnt, erst einrichten (Seite Einlernen)');
             dot(cv, t, 380, b.usable(), mode !== 'hold' ? 'Hebel: bereit' : b.usable() ? 'Hebel: eingelernt' : 'Hebel: erst einlernen (n\u00e4chste Seite)');
             cv.text('Nur Rennstrecke und Privatgel\u00e4nde, nie im \u00f6ffentlichen Verkehr.', 44, 446, 19, t.warn, strong);
             cv.text('Geht beim Neustart der Headunit und beim Verlassen des Autos aus.', 44, 478, 18, t.dim, lit);
@@ -318,6 +412,11 @@ mgu.run({
             const lines = r ? r.lines : ['Die App lernt, wie dein Auto Ziehen und Dauerfernlicht meldet, und testet das Blitzen. Dauert etwa 45 Sekunden.',
                 'Vorher: im Stand, Motor an, Abblendlicht an, Fernlichtassistent aus, niemand vor dem Auto.'];
             lines.forEach((s, i) => cv.text(s, 44, 136 + i * 34, 23, r && !r.ok ? t.warn : t.text, lit));
+            if (r && r.askRoad) {
+                G.button(cv, t, 44, 214, 490, 84, 'Ja, beides', () => { b.answerRoad(true); return redraw(); }, { primary: true, color: GREEN, key: 'road-yes' });
+                G.button(cv, t, 554, 214, 490, 84, 'Nein', () => { b.answerRoad(false); return redraw(); }, { key: 'road-no' });
+                return;
+            }
             if (r && r.ask) {
                 G.button(cv, t, 44, 214, 490, 84, 'Hat geblitzt', () => { b.answer('yes'); return redraw(); }, { primary: true, color: GREEN, key: 'ans-yes' });
                 cv.text('Blieb es an, w\u00e4hle, was dir lieber ist:', 44, 350, 21, t.dim, lit);
@@ -330,6 +429,8 @@ mgu.run({
             G.button(cv, t, 44, 214, 490, 84, r || stalk.pick ? 'Neu einlernen' : 'Einlernen starten', () => { b.wizard(false); return redraw(); }, { primary: !(r && r.ok), key: 'learn', busy: flasher.running });
             if (b.known.pick && b.known.misses) {
                 G.button(cv, t, 554, 214, 490, 84, 'Auch mit Tagfahrlicht', () => { b.wizard(true); return redraw(); }, { key: 'learn-day', busy: flasher.running });
+                G.button(cv, t, 1064, 214, 490, 84, b.known.road ? 'Fahrt neu einrichten' : 'F\u00fcr die Fahrt einrichten', () => { b.wizardRoad(); return redraw(); }, { key: 'learn-road', busy: flasher.running });
+                cv.text('F\u00fcr die Fahrt: falls dein Auto das Blitzen beim Fahren ablehnt. Im Stand, Motor an, Abblendlicht an, niemand davor.', 44, 384, 19, t.dim, lit);
                 cv.text('Am Tag ohne Abblendlicht kann dein Auto den Hebel anders melden: Licht auf Tagfahrlicht, dann hier noch einmal ziehen.', 44, 350, 19, t.dim, lit);
             }
             if (b.known.pick) cv.text('Gelernt: ' + b.known.pick.key.replace(/^.*\./, '') + ' = ' + b.known.pick.pulls.join(' oder ')

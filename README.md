@@ -61,8 +61,8 @@ Drei grüne Punkte auf der Seite heißen: Tondienst läuft, Musik läuft, Fahrda
 **Nur für Rennstrecke und Privatgelände.**
 Lichthupe ziehen und halten: Fernlicht und Nebler blitzen. Loslassen: aus. Dauerfernlicht bleibt normal.
 
-In einem F40 118i blitzt es **nur im Stand**: Beim Fahren lehnt das Lichtsteuergerät ab (NRC 22). 0.3.0 selbst ist nur
-gegen nachgebildete Autos getestet.
+In einem F40 118i blitzt 0.2.0 im Stand; beim Fahren lehnt das Lichtsteuergerät ab (NRC 22). 0.4.0 mit dem Weg für die
+Fahrt ist nur gegen nachgebildete Autos getestet.
 
 ## Installieren
 
@@ -82,7 +82,7 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 
 | Was passiert | Was tun |
 |---|---|
-| "NRC 22" beim Fahren | Dein Auto erlaubt es nur im Stand. Die Lichthupe bleibt dann normal |
+| "NRC 22" beim Fahren | Seite Einlernen: "Für die Fahrt einrichten". Bis dahin bleibt die Lichthupe normal |
 | "NRC 22" im Stand | Das Auto erlaubt es gerade nicht. Motor an, Abblendlicht an, Fernlichtassistent aus, Ambient config: Strobe und Lever start aus. Bleibt es dabei: Seite Diagnose abfotografieren |
 | Fernlicht bleibt beim Ziehen an | Bei der Frage "Antippen" oder "Halten, nur Nebler" wählen |
 | Einlernen stellt selbst auf "Antippen" | Dein Auto meldet den Hebel nicht genau genug; Antippen geht trotzdem |
@@ -97,11 +97,22 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 - Das Abblendlicht wird nicht angesteuert. Höchstens 10 s pro Zug und 1 min in 5 min.
 - Fällt das Hebelsignal aus, hört das Blitzen nach etwa einer Sekunde auf.
 
+## Neu in 0.4.0: auch während der Fahrt
+
+- Lehnt dein Auto das Blitzen beim Fahren ab (NRC 22), geht die App jetzt einen zweiten Weg: direkt über die beiden
+  LED-Scheinwerfer. Einmal im Stand einrichten: Seite **Einlernen**, **Für die Fahrt einrichten** (Motor an,
+  Abblendlicht an, niemand vor dem Auto).
+- Dabei liest die App ab, welcher Kanal beim Ziehen angeht, und prüft, ob das Abblendlicht unverändert an bleibt. Tut es
+  das nicht, bleibt dieser Weg gesperrt.
+- Beim Fahren blitzt nur das Fernlicht, ohne Nebler, links und rechts versetzt und langsamer als im Stand: Jede Seite
+  braucht einen eigenen Befehl, und es geht immer nur einer zugleich (etwa 0,2 s).
+- Der Scheinwerfer nimmt jeden Befehl nach 1 s von selbst zurück, auch wenn die App abstürzt.
+- Eine andere App mit Hebelstart (Light Flasher, Ambient config) vorher dort ausschalten, sonst reagieren beide.
+
 ## Neu in 0.3.0
 
 - Lehnt das Auto das Fernlicht ab (NRC 22), öffnet die App die Diagnosesitzung einmal neu und versucht es noch einmal.
   Geht es dann nicht, blitzen die Nebler allein weiter, statt dass gar nichts passiert.
-- Lehnt das Auto beim Fahren ab, sendet die App bis zum Neustart der Headunit während der Fahrt nichts mehr.
 - Die App sagt, was los ist, und schreibt den Zustand des Autos ins Protokoll.
 
 ## Neu in 0.2.0
@@ -117,6 +128,7 @@ Quelle hinzufügen (siehe oben), dann Track Flash installieren. Gebaut wird auf 
 # Entwickeln
 
 - Track Flash: `node test/test.js`, `node test/app.js` (`V=1` zeigt das Protokoll). `stalk.js` Hebel, `flasher.js` Licht,
+  `heads.js` Weg für die Fahrt,
   `main.js` Oberfläche und Einlernen.
 - Pops: `node test/pops/test_burble.js` (wann und wie laut), `test_e2e.js` (Dienst und Mischer in Echtzeit an einem
   nachgebildeten CarPlay), `test_app.js` (Signale bis Ton), `python3 test/pops/test_laut.py` (setzt es sich gegen laute
