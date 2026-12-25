@@ -1,0 +1,21 @@
+# Hilfsdienst der App Tacho Farben, installiert vom MGU Store (tools/tacho-probe/component.json).
+[Unit]
+Description=Tacho Farben: cluster-render setting probe
+After=oapcontroller.service
+RequiresMountsFor=/var/opt
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=root
+RuntimeDirectory=tacho-probe
+RuntimeDirectoryMode=0755
+ExecStart=/bin/sh /var/opt/tacho-probe/current/tacho-probe.sh
+Restart=on-failure
+RestartSec=5
+Slice=standard.slice
+LimitCORE=1
+
+[Install]
+WantedBy=oapcontroller.service

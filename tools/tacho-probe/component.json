@@ -1,0 +1,20 @@
+{
+  "id": "tacho-probe",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "Tacho Test",
+  "description": "Hilfsdienst der App Tacho Farben: probiert im Stand aus, ob BMWs rechtes Feld neben den Farben bleiben kann. Startet dafuer den Cluster renderer mit einer anderen Einstellung neu. Ohne bestaetigten Treffer gilt nach jedem Versuch wieder die normale Einstellung.",
+  "mguHmi": ["ID7"],
+  "requires": { "mgu-python": "1.0.2", "cluster-render": "0.8.1" },
+  "optional": true,
+  "uninstallable": true,
+  "files": [
+    { "path": "tacho-probe.js", "mode": "0644" },
+    { "path": "tacho-probe.sh", "mode": "0755" }
+  ],
+  "units": [{ "name": "tacho-probe.service" }],
+  "enable": [{ "unit": "tacho-probe.service", "target": "oapcontroller.service" }],
+  "dropins": [],
+  "recmgr": ["tacho-probe"],
+  "restart": ["tacho-probe.service"]
+}

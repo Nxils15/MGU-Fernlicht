@@ -1,8 +1,8 @@
 {
   "id": "tachofarben",
   "title": "Tacho Farben",
-  "description": "Färbt den digitalen BMW-Tacho um: leuchtender Verlauf links und rechts, Farbe der Zahlen, für jeden Fahrmodus eigene Farben. Reifen, Verbrauch, Fahrt und Motor zeigt ein eigenes Feld rechts. Nadeln und Warnungen bleiben die von BMW.",
-  "version": "0.2.0",
+  "description": "Färbt den digitalen BMW-Tacho um: leuchtender Verlauf links und rechts, Farbe der Zahlen, für jeden Fahrmodus eigene Farben. Nadeln, Werte und Warnungen bleiben die von BMW.",
+  "version": "0.3.0",
   "vendor": "custom",
   "loggingId": "TFRB",
   "iconGlyph": "TF",
@@ -17,32 +17,8 @@
       "_optional": "drive mode: colours for Comfort, Sport, Sport Plus, Eco Pro",
       "statusFESVehicleDynamicSwitchHMI": "rs"
     },
-    "de.bmw.infotainment.vehicle.CDS": {
-      "_optional": "oil and coolant temperature for the readout",
-      "statusEngineTemperature": "rs"
-    },
-    "de.bmw.infotainment.vehicle.TPMS": {
-      "_optional": "tyre pressures and temperatures for the readout",
-      "statusTyreTemperature": "rs",
-      "statusTyrePressure": "rs",
-      "statusTargetTyrePressure": "rs"
-    },
-    "de.bmw.infotainment.vehicle.Vehicle": {
-      "_optional": "the units the car sends tyre values in",
-      "statusNewCurrentUnitsStatusExt": "rs"
-    },
-    "de.bmw.infotainment.KombiIF": {
-      "_optional": "consumption, range, trip for the readout",
-      "statusRangeTankStatus": "rs",
-      "statusBordcomputerAverage": "rs",
-      "statusBordcomputerTravelData": "rs"
-    },
-    "de.bmw.infrastructure.EnvironmentalInformation": {
-      "_optional": "outside temperature",
-      "ExteriorTemperature": "s"
-    },
     "de.bmw.body.Light": {
-      "_optional": "the BC button on the stalk, read only: next page",
+      "_optional": "the BC button on the stalk, read only: shows BMW's own readout",
       "IndicatorSteeringColumn": "s"
     },
     "de.bmw.infrastructure.VehicleCondition": {

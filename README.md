@@ -15,7 +15,8 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.2.0: neu ist das eigene Feld rechts. Das ist bisher nur am PC gegen einen nachgebildeten Tacho getestet.
+Version 0.3.0: neu ist der Versuch, BMWs rechtes Feld neben den Farben zu behalten. Er ist nur am PC getestet; ob er auf
+einem echten Tacho etwas findet, ist offen.
 
 ## Installieren
 
@@ -31,9 +32,9 @@ Version 0.2.0: neu ist das eigene Feld rechts. Das ist bisher nur am PC gegen ei
 - Gebaut für das M-Layout des Tachos (iDrive 7, voll digital). Bei einem anderen Layout passt der Ring nicht genau.
 - Es wird kein Tacho nachgebaut: Nadeln, Werte und Warnungen kommen weiter von BMW. Codiert oder an Steuergeräte
   gesendet wird nichts. App aus oder entfernt: Der BMW-Tacho ist wieder da.
-- Solange eine App auf den Tacho zeichnet, schaltet der Tacho BMWs rechtes Feld ab (Bordcomputer, Reifen, Medien). Das
-  lässt sich nicht verhindern. Seite **Anzeige**: ein **eigenes Feld** mit Reifen, Verbrauch, Fahrt und Motor (BC-Taste
-  blättert), oder **Feld von BMW**: Die BC-Taste schaltet die Farben kurz aus, nach etwa 3 s kommt BMWs Feld.
+- Solange eine App auf den Tacho zeichnet, schaltet der Tacho BMWs rechtes Feld ab (Bordcomputer, Medien, Reifen). Siehe
+  **BMW-Feld behalten**. Bis dahin holt die BC-Taste das Feld: Die Farben gehen aus, etwa 10 s nach dem letzten Druck
+  kommen sie wieder.
 - Bei grünen oder blauen Zahlen wird eine rote Nadel dort, wo sie über die Zahlen läuft, dunkler. Am Ring bleibt sie hell.
 - Andere Tacho-Apps (G's Dash, Cluster Themes) nicht gleichzeitig benutzen.
 
@@ -43,8 +44,21 @@ Version 0.2.0: neu ist das eigene Feld rechts. Das ist bisher nur am PC gegen ei
 | Dunkler oder heller Streifen hinter den Zahlen | Settings, "Hintergrund ausgleichen" |
 | "Verbinde mit Cluster renderer" | Cluster renderer im Store installieren, Headunit neu starten |
 | Ring liegt daneben | Einrichten, Ring ausrichten |
-| Eigenes Feld liegt falsch | Anzeige, Position |
-| Das Bild flackert | Anzeige: "Wechsel in 1 min" und die Zeilen darunter fotografieren |
+
+## BMW-Feld behalten (Versuch)
+
+Alle bekannten Tacho-Apps melden ihre Ebene mit der Klasse 0 an, und dann geht BMWs Feld aus. BMW selbst benutzt auch
+andere Klassen. Der Versuch probiert sie nacheinander aus und liest jedes Mal ab, was der Tacho gerade zeigt.
+
+1. Im MGU Store **Tacho Test** installieren, Headunit neu starten.
+2. Auto steht, Zündung an. Mit der BC-Taste rechts eine BMW-Seite einblenden.
+3. In Tacho Farben: **BMW-Feld**, **Versuch starten**. Dauert etwa 2 Minuten.
+4. Fragt die App nach: auf den Tacho schauen und **Ja** nur drücken, wenn Farben und BMW-Feld beide zu sehen sind.
+
+Der Tacho kann dabei kurz flackern oder neu starten. Geändert wird nur eine Einstellung des Cluster renderers, und nur
+bis zum nächsten Neustart der Headunit; dauerhaft erst nach **Ja**. Ohne Treffer, bei Abbruch und beim Losfahren gilt
+sofort wieder die normale Einstellung. **Zurück zur normalen Einstellung** oder das Entfernen von Tacho Test und ein
+Neustart machen auch einen Treffer rückgängig.
 
 # Pops
 
