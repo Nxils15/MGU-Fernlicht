@@ -1,0 +1,36 @@
+{
+  "id": "tachofarben",
+  "title": "Tacho Farben",
+  "description": "Färbt den digitalen BMW-Tacho um: leuchtender Verlauf links und rechts, Farbe der Zahlen, für jeden Fahrmodus eigene Farben. Nadeln, Werte und Warnungen bleiben die von BMW.",
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "TFRB",
+  "iconGlyph": "TF",
+  "mguHmi": ["ID7"],
+  "requires": { "mgu-python": "1.0.2", "idrive7-renderd": "2.1.18", "mgu-inputgate": "1.1.0", "cluster-render": "0.8.1" },
+  "autostart": true,
+  "signals": {
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "drive mode: colours for Comfort, Sport, Sport Plus, Eco Pro",
+      "statusFESVehicleDynamicSwitchHMI": "rs"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "_optional": "the car switching off: nothing is drawn then",
+      "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s"
+    }
+  },
+  "screens": [
+    { "name": "MAIN", "kind": "canvas", "title": "Tacho Farben", "buttons": [["BTN_SETTINGS", "Settings"]] }
+  ],
+  "settings": [
+    { "key": "ring", "label": "Ring", "type": "choice", "default": "glow",
+      "options": [["glow", "Leuchten, Rand bleibt hell"], ["full", "Leuchten, Rand gefärbt"], ["tint", "Nur Rand und Striche"], ["off", "BMW-Ring lassen"]] },
+    { "key": "keepRed", "label": "Rote Bereiche von BMW lassen", "type": "bool", "default": true },
+    { "key": "small", "label": "Tank und Öl mitfärben", "type": "bool", "default": true },
+    { "key": "base", "label": "Hintergrund ausgleichen (Streifen hinter den Zahlen)", "type": "number", "default": 10, "steps": [0, 5, 10, 15, 20, 30, 40] }
+  ]
+}

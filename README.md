@@ -1,15 +1,46 @@
 # MGU-Fernlicht
 
-Vier Apps für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40:
+Fünf Apps für die BMW-Headunit MGU (iDrive 7), gedacht für einen F40:
 
 - **Track Flash**: Lichthupe ziehen und halten, Fernlicht und Nebler blitzen. Nur für Rennstrecke und Privatgelände.
 - **Pops**: leichtes Blubbern aus den Lautsprechern, wenn du vom Gas gehst, zur laufenden CarPlay-Musik dazu.
 - **Track Day**: Coach für die Rennstrecke. Reifen warm? Druck zu hoch? Zeit für eine Abkühlrunde?
 - **Stage 1**: zeichnet Vollgasfahrten vor und nach dem Tuning auf, vergleicht sie und warnt, wenn etwas aus der Reihe fällt.
+- **Tacho Farben**: färbt den digitalen Tacho um, mit leuchtendem Verlauf links und rechts, eigener Zahlenfarbe und
+  eigenen Farben je Fahrmodus.
 
 Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`, Branch `main`. Die Quelle
 `cauliflowermossgrape/idrive7-apps` muss drin bleiben: von dort kommen GPU renderer (ab 2.1.18) und Controller gate
 (ab 1.1.0).
+
+# Tacho Farben
+
+Version 0.1.0 ist am PC gegen einen nachgebildeten Tacho getestet, aber **noch nie auf einem echten Auto**.
+
+## Installieren
+
+1. Im MGU Store zusätzlich die Quelle `robertnisipeanu/idrive-apps` hinzufügen, falls sie fehlt: von dort kommt der
+   **Cluster renderer** (ab 0.8.1), der auf den Tacho zeichnet.
+2. **Tacho Farben** installieren.
+3. Auto steht, Zündung an: Seite **Einrichten**, **Test starten**. Antworten, welche Zahlen pink sind.
+4. **Grüne Hilfslinie** einschalten und den Ring links und rechts ausrichten.
+5. Unter **Farben** oder **Vorlagen** aussuchen, oben den Fahrmodus wählen.
+
+## Gut zu wissen
+
+- Gebaut für das M-Layout des Tachos (iDrive 7, voll digital). Bei einem anderen Layout passt der Ring nicht genau.
+- Es wird kein Tacho nachgebaut: Nadeln, Werte und Warnungen kommen weiter von BMW. Codiert oder an Steuergeräte
+  gesendet wird nichts. App aus oder entfernt: Der BMW-Tacho ist wieder da.
+- Solange etwas auf dem Tacho gezeichnet wird, blendet der Tacho das Medien-Fenster von BMW aus.
+- Bei grünen oder blauen Zahlen wird eine rote Nadel dort, wo sie über die Zahlen läuft, dunkler. Am Ring bleibt sie hell.
+- Andere Tacho-Apps (G's Dash, Cluster Themes) nicht gleichzeitig benutzen.
+
+| Was passiert | Was tun |
+|---|---|
+| Beim Test ist keine Seite pink | "Keine Seite" drücken und ein Foto vom Tacho machen |
+| Dunkler oder heller Streifen hinter den Zahlen | Settings, "Hintergrund ausgleichen" |
+| "Verbinde mit Cluster renderer" | Cluster renderer im Store installieren, Headunit neu starten |
+| Ring liegt daneben | Einrichten, Ring ausrichten |
 
 # Pops
 
