@@ -15,7 +15,7 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.1.0 ist am PC gegen einen nachgebildeten Tacho getestet, aber **noch nie auf einem echten Auto**.
+Version 0.2.0: neu ist das eigene Feld rechts. Das ist bisher nur am PC gegen einen nachgebildeten Tacho getestet.
 
 ## Installieren
 
@@ -31,7 +31,9 @@ Version 0.1.0 ist am PC gegen einen nachgebildeten Tacho getestet, aber **noch n
 - Gebaut für das M-Layout des Tachos (iDrive 7, voll digital). Bei einem anderen Layout passt der Ring nicht genau.
 - Es wird kein Tacho nachgebaut: Nadeln, Werte und Warnungen kommen weiter von BMW. Codiert oder an Steuergeräte
   gesendet wird nichts. App aus oder entfernt: Der BMW-Tacho ist wieder da.
-- Solange etwas auf dem Tacho gezeichnet wird, blendet der Tacho das Medien-Fenster von BMW aus.
+- Solange eine App auf den Tacho zeichnet, schaltet der Tacho BMWs rechtes Feld ab (Bordcomputer, Reifen, Medien). Das
+  lässt sich nicht verhindern. Seite **Anzeige**: ein **eigenes Feld** mit Reifen, Verbrauch, Fahrt und Motor (BC-Taste
+  blättert), oder **Feld von BMW**: Die BC-Taste schaltet die Farben kurz aus, nach etwa 3 s kommt BMWs Feld.
 - Bei grünen oder blauen Zahlen wird eine rote Nadel dort, wo sie über die Zahlen läuft, dunkler. Am Ring bleibt sie hell.
 - Andere Tacho-Apps (G's Dash, Cluster Themes) nicht gleichzeitig benutzen.
 
@@ -41,6 +43,8 @@ Version 0.1.0 ist am PC gegen einen nachgebildeten Tacho getestet, aber **noch n
 | Dunkler oder heller Streifen hinter den Zahlen | Settings, "Hintergrund ausgleichen" |
 | "Verbinde mit Cluster renderer" | Cluster renderer im Store installieren, Headunit neu starten |
 | Ring liegt daneben | Einrichten, Ring ausrichten |
+| Eigenes Feld liegt falsch | Anzeige, Position |
+| Das Bild flackert | Anzeige: "Wechsel in 1 min" und die Zeilen darunter fotografieren |
 
 # Pops
 

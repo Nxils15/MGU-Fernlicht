@@ -13,8 +13,9 @@ const { watchCondition } = require('./kit/condition');
 const F = require('./farben');
 const M = require('./feld');
 const { Cluster } = require('./cluster');
+const { Anzeige, PAGES, BOX } = require('./anzeige');
 
-const W = 1600, H = 520, TABS = ['Farben', 'Vorlagen', 'Einrichten'];
+const W = 1600, H = 520, TABS = ['Farben', 'Vorlagen', 'Anzeige', 'Einrichten'], SETUP = 3, PEEK_MS = 13000;
 const INNER = { speedo: 1, tach: -1, fuel: -1, oil: 1 }, SHOW_MS = 8000, TEST_MS = 25000, PARKED = 3, PINK = '#ff00ff';
 const num = (x) => typeof x === 'number' && isFinite(x);
 const now = () => process.uptime() * 1000;
@@ -24,38 +25,52 @@ function background(bg) {
     let d = {};
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { /* erster Start */ }
     const side = (o) => ({ x: num(o && o.x) ? o.x : 0, y: num(o && o.y) ? o.y : 0, z: num(o && o.z) ? o.z : 0 });
-    const b = { on: d.on === true, art: d.art === 'B' ? 'B' : 'A', adj: { L: side(d.adj && d.adj.L), R: side(d.adj && d.adj.R) }, sch: new F.Schemes(d.sch), edit: 'alle', mode: null, speed: null, test: 0, line: false, saved: true, onChange: (f) => fns.push(f) };
+    const b = { on: d.on === true, art: d.art === 'B' ? 'B' : 'A', adj: { L: side(d.adj && d.adj.L), R: side(d.adj && d.adj.R), W: side(d.adj && d.adj.W) }, feld: ['own', 'peek', 'off'].indexOf(d.feld) >= 0 ? d.feld : 'own', page: PAGES.some((p) => p[0] === d.page) ? d.page : 'reifen', peek: 0, sch: new F.Schemes(d.sch), edit: 'alle', mode: null, speed: null, test: 0, line: false, saved: true, onChange: (f) => fns.push(f) };
     const changed = () => fns.forEach((f) => f());
     let saveT = null, feld = null, feldKey = '', last = {}, look = null, applyT = null;
     const save = () => {
         clearTimeout(saveT);
         saveT = setTimeout(() => {
             if (!file) return;
-            try { fs.writeFileSync(file + '.tmp', JSON.stringify({ on: b.on, art: b.art, adj: b.adj, sch: b.sch.json() })); fs.renameSync(file + '.tmp', file); b.saved = true; } catch (e) { log.warn('speichern: ' + e.message); b.saved = false; }
+            try { fs.writeFileSync(file + '.tmp', JSON.stringify({ on: b.on, art: b.art, adj: b.adj, feld: b.feld, page: b.page, sch: b.sch.json() })); fs.renameSync(file + '.tmp', file); b.saved = true; } catch (e) { log.warn('speichern: ' + e.message); b.saved = false; }
         }, 400);
     };
     b.parked = () => !num(b.speed) || b.speed <= PARKED;
     const cl = b.cl = new Cluster(log, changed);
     /** Was jetzt gilt: kurz nach einer Aenderung das bearbeitete Schema, sonst das des Fahrmodus. */
     b.current = () => (look && now() < look.till ? look.m : b.mode || 'alle');
+    /** Das eigene Feld rechts: neues Bild nur, wenn sich ein Text aendert. */
+    function box(accent) {
+        const a = b.adj.W, z = 1 + a.z / 100, k = JSON.stringify(b.anz.rows(b.page)) + accent;
+        if (!last.box || last.box.k !== k) last.box = { k, buf: b.anz.picture(b.page, accent) };
+        return { x: Math.round(BOX.x + a.x), y: Math.round(BOX.y + a.y), w: Math.round(BOX.w * z), h: Math.round(BOX.h * z), img: last.box.buf };
+    }
     function apply() {
-        const opt = { adj: b.adj, keepRed: settings.get('keepRed') !== false, small: settings.get('small') !== false }, k = JSON.stringify(opt);
+        cl.step(b.peek > now() && b.test <= now() && !b.line);
+        const opt = { adj: { L: b.adj.L, R: b.adj.R }, keepRed: settings.get('keepRed') !== false, small: settings.get('small') !== false }, k = JSON.stringify(opt);
         const base = (num(+settings.get('base')) ? +settings.get('base') : 10) / 255, test = b.test > now(), s = b.sch.get(b.current()), style = settings.get('ring') || 'glow';
         if (!test && !b.line && (!b.on || s.bmw)) { cl.show(null); return; }
         if (k !== feldKey) { feld = new M.Feld(opt); feldKey = k; last = {}; }
         const keep = (name, kk, make) => { if (!last[name] || last[name].k !== kk) last[name] = { k: kk, buf: make() }; return last[name].buf; };
-        if (test) { cl.show({ tint: keep('tint', 'test', () => feld.tint(F.PRESETS[0], true, true, { L: PINK, R: PINK })), ring: null, glow: null, base, art: { L: 'A', R: 'B' } }); return; }
+        if (test) { cl.show({ tint: keep('tint', 'test', () => feld.tint(F.PRESETS[0], true, true, { L: PINK, R: PINK })), ring: null, glow: null, box: null, base, art: { L: 'A', R: 'B' } }); return; }
         const plain = !b.on || s.bmw, white = { von: '#ffffff', bis: '#ffffff', zahlen: '#ffffff' }, c = plain ? white : s;
         const ring = b.line ? { von: '#00ff00', bis: '#00ff00', zahlen: '#ffffff' } : style === 'glow' || style === 'full' ? c : null, rk = ring && F.key(ring);
         cl.show({
             tint: keep('tint', F.key(c) + style, () => feld.tint(c, style === 'full' || style === 'tint', style === 'full' || style === 'tint')),
             ring: ring ? keep('ring', rk, () => feld.ring(ring)) : null,
             glow: ring ? keep('glow' + (b.line ? 'L' : ''), 'x', () => feld.glow(b.line)) : null,
+            box: plain || b.feld !== 'own' ? null : box(F.css(F.fade(c, 0.35))),
             base, art: { L: b.art, R: b.art },
         });
     }
     /** Mehrere Aenderungen kurz hintereinander gehen als eine auf den Tacho. */
     b.apply = () => { if (!applyT) applyT = setTimeout(() => { applyT = null; try { apply(); } catch (e) { log.error('anwenden', e); } }, 60); };
+    b.anz = new Anzeige(signals, log, () => { if (b.on && b.feld === 'own') b.apply(); changed(); }, () => b.press());
+    /** BC-Taste (oder Knopf in der App): naechste Seite, oder BMWs eigenes Feld kurz zeigen. */
+    b.press = () => { if (b.feld === 'own') b.turn(PAGES[(PAGES.findIndex((p) => p[0] === b.page) + 1) % PAGES.length][0]); else if (b.feld === 'peek') b.look(); };
+    b.turn = (p) => { b.page = p; b.apply(); save(); changed(); };
+    b.look = () => { b.peek = now() + PEEK_MS; b.apply(); changed(); };
+    b.setFeld = (f) => { b.feld = f; b.peek = 0; b.apply(); save(); changed(); };
     const touched = () => { look = { m: b.edit, till: now() + SHOW_MS }; b.apply(); save(); changed(); };
     b.change = (part, c) => { b.sch.change(b.edit, part, c); touched(); };
     b.preset = (p) => { b.sch.put(b.edit, p); touched(); };
@@ -65,8 +80,8 @@ function background(bg) {
     b.startTest = () => { if (!b.parked()) return; b.test = now() + TEST_MS; b.line = false; b.nope = false; b.apply(); changed(); };
     b.answer = (a) => { b.test = 0; b.nope = a === null; if (a) { b.art = a; b.on = true; } else b.on = false; log.info('Test: ' + (a || 'keine Seite gefaerbt')); touched(); };
     b.setLine = (v) => { b.line = v && b.parked(); b.apply(); changed(); };
-    b.move = (sd, k, by) => { const a = b.adj[sd]; a[k] = Math.max(k === 'z' ? -15 : -80, Math.min(k === 'z' ? 15 : 80, a[k] + by)); touched(); };
-    b.reset = () => { b.adj = { L: side(), R: side() }; touched(); };
+    b.move = (sd, k, by) => { const a = b.adj[sd], m = sd === 'W' ? (k === 'z' ? 30 : 260) : k === 'z' ? 15 : 80; a[k] = Math.max(-m, Math.min(m, a[k] + by)); touched(); };
+    b.reset = (w) => { b.adj = w ? { L: b.adj.L, R: b.adj.R, W: side() } : { L: side(), R: side(), W: b.adj.W }; touched(); };
     if (settings.onChange) settings.onChange(() => { b.apply(); changed(); });
 
     let setKey = '', tick = 0, was = false;
@@ -79,12 +94,14 @@ function background(bg) {
     } });
     watchCondition(signals, log, (n) => cl.condition(n));
     setInterval(() => {
-        const k = [settings.get('ring'), settings.get('keepRed'), settings.get('small'), settings.get('base')].join(), busy = b.test > now() || !!(look && now() < look.till);
+        const k = [settings.get('ring'), settings.get('keepRed'), settings.get('small'), settings.get('base')].join(), busy = b.test > now() || !!(look && now() < look.till) || b.peek > now();
         // Test und Justierlinie gehen beim Losfahren aus
         if (!b.parked() && (b.test || b.line)) { b.test = 0; b.line = false; b.apply(); changed(); }
         if (k !== setKey || was !== busy) { setKey = k; was = busy; b.apply(); changed(); }
         if (++tick % 10 === 0) cl.ask();
+        if (tick % 60 === 4 && b.on && !b.anz.live.fresh('t', 120000)) b.anz.live.readTyres();
     }, 500);
+    b.anz.start();
     b.apply();
     log.info('Tacho Farben, ' + (b.on ? 'an' : 'aus') + ', Art ' + b.art);
     return b;
@@ -165,10 +182,37 @@ mgu.run({
             if (c.fault) return [c.fault, t.warn];
             if (!b.on) return ['Aus: BMW-Tacho', t.dim];
             if (s.bmw && c.state === 'aus') return ['In diesem Modus: BMW original', t.dim];
+            if (b.peek > now()) return ['BMW-Tacho für ein paar Sekunden', t.dim];
             if (c.state === 'an') return ['Auf dem Tacho', '#2fd27a'];
             if (c.state === 'aus') return ['Wartet auf die Zündung', t.dim];
             if (c.state === 'verbindet') return ['Verbinde mit Cluster renderer. Ist er im Store installiert?', t.warn];
             return ['Wartet: der Tacho zeigt gerade etwas anderes' + (c.reason ? ' (' + c.reason.slice(0, 40) + ')' : ''), t.warn];
+        }
+        function drawBox(cv, t) {
+            const a = b.adj.W, sch = b.sch.get(b.current()), left = Math.max(0, Math.ceil((b.peek - now()) / 1000));
+            const line = (x, y, l, c) => l.forEach((q, i) => cv.text(q, x, y + i * 29, 21, c || t.text, lit));
+            G.panel(cv, t, 24, 44, 560, 468, 'Feld rechts im Tacho');
+            [['own', 'Eigenes Feld', 'BC-Taste blättert'], ['peek', 'Feld von BMW', 'BC-Taste zeigt es für ein paar Sekunden'], ['off', 'Kein Feld', '']].forEach((q, i) => {
+                G.button(cv, t, 48, 100 + i * 84, 512, 52, q[1], act(() => b.setFeld(q[0])), { primary: b.feld === q[0], key: 'f' + q[0] });
+                if (q[2]) cv.text(q[2], 304, 173 + i * 84, 19, t.dim, mid);
+            });
+            line(48, 354, ['BMW schaltet sein rechtes Feld immer ab,', 'solange eine App auf den Tacho zeichnet.'], t.dim);
+            G.button(cv, t, 48, 420, 512, 64, left ? 'BMW-Feld kommt gleich (' + left + ' s)' : 'BMW-Feld jetzt kurz zeigen', act(b.look), { busy: !!left, key: 'look' });
+            G.panel(cv, t, 600, 44, 560, 468, 'Eigenes Feld');
+            G.segment(cv, t, 624, 100, 512, 50, PAGES.map((p) => ({ label: p[1], on: b.page === p[0], key: 'p' + p[0], run: act(() => b.turn(p[0])) })));
+            cv.roundRect(624, 166, 512, 216, 10, '#05070b');
+            Anzeige.draw(cv, b.anz.rows(b.page), 640, 184, 1.4, sch.bmw ? '#ffffff' : F.css(F.fade(sch, 0.35)));
+            line(624, 416, ['-- heisst: Das Auto hat den Wert noch nicht', 'gesendet. Reifen kommen oft erst beim Fahren.'], t.dim);
+            cv.text('BC-Taste: ' + (b.anz.presses ? b.anz.presses + ' mal erkannt' : 'noch nicht erkannt'), 624, 488, 21, b.anz.presses ? '#2fd27a' : t.dim, lit);
+            G.panel(cv, t, 1176, 44, 400, 468, 'Position');
+            const mv = (x, y, label, k, by, key) => G.button(cv, t, x, y, 84, 60, label, act(() => b.move('W', k, by)), { key });
+            mv(1284, 104, '', 'y', -6, 'wup'); mv(1192, 172, '', 'x', -6, 'wle'); mv(1376, 172, '', 'x', 6, 'wri'); mv(1284, 240, '', 'y', 6, 'wdo');
+            [['up', 1326, 134], ['left', 1234, 202], ['right', 1418, 202], ['down', 1326, 270]].forEach((q) => { if (cv.own) arrow(cv, q[0], q[1], q[2], t.text); });
+            cv.text(a.x + ' / ' + a.y, 1326, 209, 20, t.text, mid);
+            mv(1476, 104, '+', 'z', 5, 'wzp'); mv(1476, 240, '-', 'z', -5, 'wzm'); cv.text((a.z > 0 ? '+' : '') + a.z + ' %', 1518, 209, 20, t.text, mid);
+            G.button(cv, t, 1192, 316, 368, 52, 'Zurück', act(() => b.reset(true)), { key: 'wreset' });
+            const l = b.cl.log2.slice(0, 2).map((q) => (q[1] + (q[2] ? ', ' + q[2] : '')).slice(0, 34));
+            line(1192, 404, ['Wechsel in 1 min: ' + b.cl.flips()].concat(l), b.cl.flips() > 6 ? t.warn : t.dim);
         }
         function drawSetup(cv, t) {
             const park = b.parked(), test = b.test > now(), left = Math.max(0, Math.ceil((b.test - now()) / 1000)), a = b.adj[sd];
@@ -195,7 +239,7 @@ mgu.run({
             cv.text('Zoom', 958, 196, 21, t.dim, mid); mv(912, 210, '+', 'z', 0.5, 'zp'); mv(912, 310, '-', 'z', -0.5, 'zm');
             cv.text((a.z > 0 ? '+' : '') + String(a.z).replace('.', ',') + ' %', 958, 300, 21, t.text, mid); cv.text(a.x + ' / ' + a.y, 710, 279, 21, t.text, mid);
             G.button(cv, t, 564, 392, 300, 60, b.line ? 'Linie aus' : park ? 'Grüne Hilfslinie' : 'Nur im Stand', act(() => b.setLine(!b.line)), { primary: b.line, busy: !park, key: 'line' });
-            G.button(cv, t, 876, 392, 160, 60, 'Zurück', act(b.reset), { confirm: true, key: 'reset' });
+            G.button(cv, t, 876, 392, 160, 60, 'Zurück', act(() => b.reset()), { confirm: true, key: 'reset' });
             cv.text('Die Linie soll genau auf dem Rand des Tachos liegen.', 800, 486, 20, t.dim, mid);
             G.panel(cv, t, 1076, 44, 500, 468, 'So geht es');
             line(1100, 118, ['Farben: Kreis für die Zahlen, zwei Reihen', 'für den Verlauf, unten und oben.', '', 'Oben wählst du den Fahrmodus. Alle gilt,', 'solange ein Modus nichts Eigenes hat.', 'Der Punkt zeigt den Modus, der gerade an ist.', '', 'Nadeln, Werte und Warnungen kommen', 'weiter direkt von BMW.', '', 'Unter Settings: Rand hell oder gefärbt,', 'rote Bereiche, Tank und Öl, Hintergrund.']);
@@ -208,16 +252,16 @@ mgu.run({
             rendering = true; dirty = false; drawn = Date.now();
             try {
                 const t = ctx.theme(), cv = ctx.canvas(W, H).clear(t.bg);
-                [drawColours, drawPresets, drawSetup][page](cv, t);
+                [drawColours, drawPresets, drawBox, drawSetup][page](cv, t);
                 const st = status(t);
-                G.frame(cv, t, TABS, page, page === 2 || !b.on ? [] : [{ text: st[1] === t.warn ? 'Siehe Einrichten' : st[0], color: st[1] }]);
+                G.frame(cv, t, TABS, page, page === SETUP || !b.on ? [] : [{ text: st[1] === t.warn ? 'Siehe Einrichten' : st[0], color: st[1] }]);
                 await ui.image('MAIN_GFX', cv);
             } finally { rendering = false; }
         }
-        ctx.onTab((i) => { page = Math.max(0, Math.min(TABS.length - 1, i || 0)); if (b.line && page !== 2) b.setLine(false); return redraw(); });
+        ctx.onTab((i) => { page = Math.max(0, Math.min(TABS.length - 1, i || 0)); if (b.line && page !== SETUP) b.setLine(false); return redraw(); });
         if (ctx.onLayout) ctx.onLayout(redraw);
         b.onChange(redraw);
-        ctx.loop('MAIN', 10, () => (dirty || Date.now() - drawn >= (page === 2 ? 1000 : 5000) || Date.now() < drawn ? render() : null));
+        ctx.loop('MAIN', 10, () => (dirty || Date.now() - drawn >= (page >= 2 ? 1000 : 5000) || Date.now() < drawn ? render() : null));
         render().then(() => log.info('first frame done')).catch((e) => log.warn('first render: ' + e));
     },
 });

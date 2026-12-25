@@ -16,4 +16,7 @@ Tacho Farben, Hinweise zu fremden Teilen
    COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
    OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-3. kit/: MGU App Kit, MIT, Copyright (c) 2026 cauliflowermossgrape.
+3. anzeige.js: Umrechnung der Bordcomputer-Werte und Erkennung der BC-Taste nach M Track, MIT,
+   Copyright (c) 2026 markwwd (https://github.com/markwwd/BMW-Apps). Lizenztext wie unter 2.
+
+4. kit/: MGU App Kit, MIT, Copyright (c) 2026 cauliflowermossgrape.
