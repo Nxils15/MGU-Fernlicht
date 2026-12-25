@@ -15,8 +15,9 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.3.0: neu ist der Versuch, BMWs rechtes Feld neben den Farben zu behalten. Er ist nur am PC getestet; ob er auf
-einem echten Tacho etwas findet, ist offen.
+Version 0.4.0: Die Farben können jetzt auf einem Platz gezeichnet werden, bei dem BMWs rechtes Feld (Spotify, Bordcomputer,
+Reifen) an bleibt, siehe **BMW-Feld behalten**. In einem anderen Auto (X5 G05) ist dieser Platz bestätigt, auf dem F40 noch
+nicht. Das Leuchten geht jetzt bis zur 8 durch, BMWs roter und gelber Rand bleibt darüber zu sehen.
 
 ## Installieren
 
@@ -45,20 +46,27 @@ einem echten Tacho etwas findet, ist offen.
 | "Verbinde mit Cluster renderer" | Cluster renderer im Store installieren, Headunit neu starten |
 | Ring liegt daneben | Einrichten, Ring ausrichten |
 
-## BMW-Feld behalten (Versuch)
+## BMW-Feld behalten
 
-Alle bekannten Tacho-Apps melden ihre Ebene mit der Klasse 0 an, und dann geht BMWs Feld aus. BMW selbst benutzt auch
-andere Klassen. Der Versuch probiert sie nacheinander aus und liest jedes Mal ab, was der Tacho gerade zeigt.
+Normal zeichnen Tacho-Apps über den ganzen Tacho (Platz 0x203), und dann schaltet BMW sein rechtes Feld ab. Auf dem Platz
+des Abbiegepfeils (0x105, bei manchen Autos 0x103) bleibt es an. Entdeckt hat das SzymonStach19 mit
+[M Logo](https://github.com/SzymonStach19/m-logo-overlay).
 
-1. Im MGU Store **Tacho Test** installieren, Headunit neu starten.
-2. Auto steht, Zündung an. Mit der BC-Taste rechts eine BMW-Seite einblenden.
-3. In Tacho Farben: **BMW-Feld**, **Versuch starten**. Dauert etwa 2 Minuten.
-4. Fragt die App nach: auf den Tacho schauen und **Ja** nur drücken, wenn Farben und BMW-Feld beide zu sehen sind.
+1. Im MGU Store **Tacho Farben** aktualisieren und **Tacho Test** (ab 0.2.0) installieren. Headunit neu starten.
+2. Auto steht, Zündung an, angeschnallt, Navigation aus. Mit der BC-Taste rechts eine BMW-Seite einblenden.
+3. In Tacho Farben: **BMW-Feld**, **Versuch starten**. Zuerst kommt der neue Platz, danach zur Sicherheit andere Klassen.
+4. Fragt die App nach: auf den Tacho schauen und antworten. Nach **Beides** bleibt die Einstellung.
+5. **Einmal prüfen:** im Stand abschnallen, Motor an. BMWs Gurt-Hinweis muss wie gewohnt kommen. Wenn nicht: **Zurück zur
+   normalen Einstellung**.
 
-Der Tacho kann dabei kurz flackern oder neu starten. Geändert wird nur eine Einstellung des Cluster renderers, und nur
-bis zum nächsten Neustart der Headunit; dauerhaft erst nach **Ja**. Ohne Treffer, bei Abbruch und beim Losfahren gilt
-sofort wieder die normale Einstellung. **Zurück zur normalen Einstellung** oder das Entfernen von Tacho Test und ein
-Neustart machen auch einen Treffer rückgängig.
+- **Gurt-Hinweis:** BMW zeigt ihn auf demselben Platz. Die App gibt den Platz dafür frei, die Farben sind so lange weg.
+- **Abbiegepfeil:** Beginnt eine Route, liegt BMWs Pfeil hinter den Farben. Settings, "Bei Navigation: BMWs Abbiegepfeil
+  zeigen" dreht das um. Läuft die Route schon vorher, kommen die Farben erst danach.
+- Der Tacho kann beim Versuch kurz flackern oder neu starten. Geändert wird nur eine Einstellung des Cluster renderers, und
+  nur bis zum nächsten Neustart der Headunit; dauerhaft erst nach **Beides**. Ohne Treffer, bei Abbruch und beim Losfahren
+  gilt sofort wieder die normale.
+- Andere Tacho-Apps landen dann auf demselben Platz und wissen nichts vom Gurt-Hinweis: vorher ausschalten.
+- **Zurück zur normalen Einstellung** macht alles rückgängig, ebenso Tacho Test entfernen und die Headunit neu starten.
 
 # Pops
 

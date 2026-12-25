@@ -2,7 +2,7 @@
   "id": "tachofarben",
   "title": "Tacho Farben",
   "description": "Färbt den digitalen BMW-Tacho um: leuchtender Verlauf links und rechts, Farbe der Zahlen, für jeden Fahrmodus eigene Farben. Nadeln, Werte und Warnungen bleiben die von BMW.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "vendor": "custom",
   "loggingId": "TFRB",
   "iconGlyph": "TF",
@@ -33,7 +33,8 @@
   "settings": [
     { "key": "ring", "label": "Ring", "type": "choice", "default": "glow",
       "options": [["glow", "Leuchten, Rand bleibt hell"], ["full", "Leuchten, Rand gefärbt"], ["tint", "Nur Rand und Striche"], ["off", "BMW-Ring lassen"]] },
-    { "key": "keepRed", "label": "Rote Bereiche von BMW lassen", "type": "bool", "default": true },
+    { "key": "keepRed", "label": "Rote Ränder von BMW lassen", "type": "bool", "default": true },
+    { "key": "arrow", "label": "Bei Navigation: BMWs Abbiegepfeil zeigen, Farben so lange aus", "type": "bool", "default": false },
     { "key": "small", "label": "Tank und Öl mitfärben", "type": "bool", "default": true },
     { "key": "base", "label": "Hintergrund ausgleichen (Streifen hinter den Zahlen)", "type": "number", "default": 10, "steps": [0, 5, 10, 15, 20, 30, 40] }
   ]

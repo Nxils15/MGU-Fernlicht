@@ -69,6 +69,8 @@ function band(d, s) {
     for (let i = 1; i < n.length; i++) if (s <= n[i].s) { const t = (s - n[i - 1].s) / (n[i].s - n[i - 1].s || 1); return { near: n[i - 1].near + (n[i].near - n[i - 1].near) * t, far: n[i - 1].far + (n[i].far - n[i - 1].far) * t }; }
     return n[n.length - 1];
 }
+/** Leuchten auf dem grossen Drehzahlmesser geht bis zur 8 durch: BMWs roter und gelber Rand bleibt darueber zu sehen. */
+const inRed = (d, o) => o.keepRed && d.small && d.red;
 /** Der Teil des Rings, der gefaerbt wird. */
 const onRing = (d, s, o) => s >= d.s0 && s <= d.s1 && !(o.keepRed && d.red && s >= d.red[0] && s <= d.red[1]);
 const share = (d, s) => { const t = clamp((s - d.s0) / (d.s1 - d.s0), 0, 1); return d.small ? 1 - t : t; };
@@ -139,9 +141,9 @@ class Feld {
             // nur dort genau rechnen, wo das grobe Bild den Ring in der Naehe hat
             if (!this.near.close[(y / (H / RING[1]) | 0) * RING[0] + (x / (W / RING[0]) | 0)]) return;
             const h = this._hit(x, y);
-            if (!h || h.sd > h.d.w + 2 || !(line ? h.s >= h.d.s0 && h.s <= h.d.s1 : onRing(h.d, h.s, this.o))) return;
+            if (!h || h.sd > h.d.w + 2 || !(line ? h.s >= h.d.s0 && h.s <= h.d.s1 : h.s >= h.d.s0 && h.s <= h.d.s1 && !(inRed(h.d, this.o) && h.s >= h.d.red[0] && h.s <= h.d.red[1]))) return;
             if (line) { out[i] = Math.round(clamp(2.4 - Math.abs(h.sd), 0, 1) * 255); return; }
-            const d = h.d, w = Math.min(d.w, band(d, h.s).near), r = this.o.keepRed && d.red, end = Math.min(h.s - d.s0, d.s1 - h.s, r ? (h.s < r[0] ? r[0] - h.s : h.s - r[1]) : 99);
+            const d = h.d, w = Math.min(d.w, band(d, h.s).near), r = inRed(d, this.o), end = Math.min(h.s - d.s0, d.s1 - h.s, r ? (h.s < r[0] ? r[0] - h.s : h.s - r[1]) : 99);
             const a = clamp((h.sd - 2) / 5, 0, 1) * (h.sd < w * 0.4 ? 1 : Math.pow(clamp(1 - (h.sd - w * 0.4) / (w * 0.6), 0, 1), 1.5)) * clamp(end / 14, 0, 1);
             out[i] = Math.round(a * 255);
         });

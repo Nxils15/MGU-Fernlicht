@@ -3,8 +3,8 @@
  * tacho-probe - startet den Cluster renderer mit einer anderen Einstellung fuer die Tacho-Ebene ("panel").
  *
  * Hintergrund: Solange eine App ueber den ganzen Tacho zeichnet, schaltet der Tacho BMWs rechtes Feld ab. Bekannt ist
- * das fuer Platz 0x203 mit Inhaltsklasse 0; BMW selbst benutzt auch die Klassen 256, 512 und 1024. Ob eine davon das
- * Feld stehen laesst, probiert die App Tacho Farben hiermit im Stand aus.
+ * das fuer Platz 0x203. Auf dem Platz des Abbiegepfeils (0x105, manche Autos 0x103) bleibt es an: am G05 bestaetigt von
+ * SzymonStach19/m-logo-overlay. Ob das hier auch geht, probiert die App Tacho Farben im Stand aus, danach noch Klassen.
  *
  * Sicherheit:
  *  - nur die Werte aus ALLOWED, nichts sonst aus der Anfrage kommt in die Einstellung;
@@ -24,7 +24,9 @@ const UNIT = 'cluster-render.service', NAME = 'zz-tacho-probe.conf';
 const RUN = process.env.PROBE_RUN || '/run/systemd/system', DIR = path.join(RUN, UNIT + '.d'), FILE = path.join(DIR, NAME);
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock', STATE = process.env.PROBE_STATE || '/var/opt/tacho-probe/state.json';
 const SYSTEMCTL = process.env.PROBE_SYSTEMCTL || 'systemctl', LEASE_MS = Number(process.env.PROBE_LEASE) || 80000;
-const ALLOWED = { slot: ['0x203', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
+const ALLOWED = { slot: ['0x203', '0x105', '0x103', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
+// Platz von BMWs Abbiegepfeil und Gurt-Hinweis: dort sofort freigeben, wenn nichts mehr gezeigt wird
+const BESIDE = ['0x105', '0x103'];
 const log = (m) => console.log('tacho-probe: ' + m);
 
 const ctl = (args) => new Promise((ok, no) => execFile(SYSTEMCTL, args, { timeout: 20000, maxBuffer: 1 << 20 }, (e, out, err) => (e ? no(new Error('systemctl ' + args[0] + ': ' + (String(err || '').trim() || e.message).slice(0, 160))) : ok(String(out)))));
@@ -47,7 +49,7 @@ async function put(c) {
     else {
         const line = await baseLine();
         try { fs.mkdirSync(DIR); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + '\n'); fs.renameSync(FILE + '.tmp', FILE);
+        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + (BESIDE.indexOf(c.slot) >= 0 ? ' -s panel_linger_ms=0' : '') + '\n'); fs.renameSync(FILE + '.tmp', FILE);
     }
     await ctl(['daemon-reload']);
     await ctl(['restart', UNIT]);

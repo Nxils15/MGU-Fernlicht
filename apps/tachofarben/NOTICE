@@ -20,3 +20,7 @@ Tacho Farben, Hinweise zu fremden Teilen
    Copyright (c) 2026 markwwd (https://github.com/markwwd/BMW-Apps). Lizenztext wie unter 2.
 
 4. kit/: MGU App Kit, MIT, Copyright (c) 2026 cauliflowermossgrape.
+
+5. slots.js: Der Platz neben BMWs Feld (0x105) und die Regel fuer den Gurt-Hinweis stammen aus M Logo / M Logo Place von
+   SzymonStach19 (https://github.com/SzymonStach19/m-logo-overlay). Nur die Idee und die dort dokumentierten Beobachtungen,
+   kein Programmtext.

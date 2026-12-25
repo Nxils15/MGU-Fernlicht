@@ -13,6 +13,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client');
 const M = require('./feld');
+const { table, blocked, BESIDE } = require('./slots');
 
 const VAR = 'precision mediump float;\nvarying vec2 v_uv;\nuniform vec4 u_r;\n';
 const AT = 'texture2D(u_t, u_r.xy + v_uv * u_r.zw)', one = (c) => VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { float k = ' + AT + '.' + c + '; gl_FragColor = vec4(vec3(u_base * (1.0 - k)), k); }';
@@ -27,7 +28,7 @@ const TARGET = 'panel';
 class Cluster {
     constructor(log, onChange, socketPath) {
         this.log = log; this.onChange = onChange || (() => {}); this.path = socketPath;
-        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.log2 = []; this.sent = {};
+        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.log2 = []; this.sent = {};
     }
     /** Fahrzeugzustand 1..12 (kit/condition.js) */
     condition(n) {
@@ -40,13 +41,38 @@ class Cluster {
     /** Kurz Platz machen: Ebenen aus, Verbindung bleibt. Nach etwa 3 s holt der Tacho BMWs rechtes Feld zurueck. */
     step(aside) { if (this.aside === aside) return; this.aside = aside; this._apply(); }
 
-    /** want: null (aus) oder { tint, ring, glow (Buffer, ring/glow null: kein Leuchten), base (0..1, Helligkeit des Tacho-Hintergrunds), art: { L: 'A'|'B', R: ... } } */
+    /**
+     * Auf welchem Platz der Cluster renderer die Ebene zeigt (die App sagt, was sie erwartet; es gilt, was er selbst meldet).
+     * Auf dem Platz des Abbiegepfeils (slots.js) zeigt BMW auch den Gurt-Hinweis: dort wird die Tabelle zweimal je Sekunde
+     * gelesen. Nach jedem Verbinden wird erst gezeichnet, wenn der Platz bekannt und frei ist.
+     */
+    place(slot) {
+        if (slot === this.slot) return;
+        this.slot = slot; clearInterval(this.poll); this.poll = null; this._hold();
+        if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 500);
+        this._apply(); this.ask(); this.onChange();
+    }
+    _beside() { return BESIDE.indexOf(this.slot) >= 0; }
+    _hold() { this.belt = true; this.first = true; this.clearAt = 0; }
+    _guard(text) {
+        const real = /^target panel: slot (0x[0-9a-f]+)/m.exec(text);
+        if (real && real[1] !== this.slot) this.place(real[1]);
+        const tab = table(text), t = process.uptime(), was = this.belt;
+        if (!this._beside()) this.belt = false;
+        else if (!Object.keys(tab).length) return;
+        else if (blocked(tab, parseInt(this.slot, 16), this.arrow)) { this.belt = true; this.first = false; this.clearAt = 0; }
+        else if (this.belt) { if (!this.clearAt) this.clearAt = t; if (this.first || t - this.clearAt >= 1.5) this.belt = false; }
+        if (!this.belt) this.first = false;
+        if (was !== this.belt) { if (this._beside()) this.log.info('Platz ' + this.slot + (this.belt ? ': BMW braucht ihn, Farben weg' : ': frei')); this._apply(); this.onChange(); }
+    }
+
+    /** want: null (aus) oder { tint, ring, glow (Buffer, ring/glow null: kein Leuchten), base (0..1, Helligkeit des Tacho-Hintergrunds), art: { L: 'A'|'B'|'C', R: ... } } */
     show(want) { this.want = want; this._apply(); }
     _apply() {
         const g = this._gate();
-        if (this.aside && this.want && g !== 'weg') {
+        if ((this.aside || this.belt) && this.want && g !== 'weg') {
             if (!this.cr) { if (g === 'halten') return; this._make(); }
-            this.layers.forEach((l) => { if (l.on) { l.on = false; this.cr.set(l.ref, { visible: false }); } });
+            this._hide();
             return;
         }
         if (!this.want || g === 'weg') { this._drop(); return; }
@@ -54,13 +80,14 @@ class Cluster {
         const w = this.want, cr = this.cr;
         this._pixels('tint', w.tint);
         if (w.ring && w.glow) { this._pixels('ring', w.ring); this._pixels('glow', w.glow); }
-        this.layers.forEach((l) => { if (l.kind !== 'ring' && l.base !== w.base) { l.base = w.base; cr.uniform(l.ref, 'u_base', [w.base]); } });
-        this.layers.forEach((l) => { const on = l.kind === 'ring' ? !!(w.ring && w.glow) : l.kind === w.art[l.side]; if (l.on !== on) { l.on = on; cr.set(l.ref, { visible: on }); } });
+        this.layers.forEach((l) => { if (l.kind !== 'ring' && l.kind !== 'C' && l.base !== w.base) { l.base = w.base; cr.uniform(l.ref, 'u_base', [w.base]); } });
+        this.layers.forEach((l) => { const on = l.kind === 'ring' || l.kind === 'C' ? !!(w.ring && w.glow) && (l.kind === 'C') === (w.art[l.side] === 'C') : l.kind === w.art[l.side]; if (l.on !== on) { l.on = on; cr.set(l.ref, { visible: on }); } });
     }
+    _hide() { this.layers.forEach((l) => { if (l.on) { l.on = false; this.cr.set(l.ref, { visible: false }); } }); }
     _pixels(name, buf) { if (this.sent[name] === buf) return; this.sent[name] = buf; this.cr.pixels(this.assets[name], null, buf); }
     _make() {
         const cr = this.cr = new ClusterRender('tachofarben', this.path), asset = (s, format) => cr.asset({ target: TARGET, format, w: s[0], h: s[1], sampling: 'bilinear' });
-        this.sent = {}; this.layers = []; this.fault = ''; this._set('verbindet', '');
+        this.sent = {}; this.layers = []; this.fault = ''; this._hold(); this._set('verbindet', '');
         this.assets = { tint: asset(M.TINT, 'rgba8'), ring: asset(M.RING, 'rgba8'), glow: asset(M.GLOW, 'r8') };
         Object.keys(M.SIDES).forEach((side) => {
             const S = M.SIDES[side], add = (kind, fs, z, look, binds) => {
@@ -72,6 +99,8 @@ class Cluster {
             ['r', 'g', 'b'].forEach((c, i) => add('A', FS[c], -900 + i, { blend: 'alpha', blend_src: 'one', blend_dst: 'src_alpha', color_mask: c }, { u_t: 'tint' }));
             add('B', FS.min, -900, { blend: 'min', color_mask: 'rgb' }, { u_t: 'tint' });
             add('ring', FS.ring, -890, { blend: 'add', color_mask: 'rgb' }, { u_c: 'ring', u_a: 'glow' });
+            // Art C: deckend, mit Alpha: falls der Tacho diesen Platz erst fuer sich zeichnet und dann auflegt
+            add('C', FS.ring, -890, { blend: 'alpha', color_mask: 'rgba' }, { u_c: 'ring', u_a: 'glow' });
         });
         const mine = (fn) => function () { if (self.cr === cr) fn.apply(null, arguments); }, self = this;
         cr.on('ready', mine(() => {
@@ -79,12 +108,13 @@ class Cluster {
             if (!cr.renderState || cr.backend === 'id8') { this.log.warn('cluster-render kann nicht mischen'); this._drop(); this.fault = 'Cluster renderer im Store aktualisieren'; this._set('geht nicht', this.fault); return; }
             this._set('verbunden', ''); cr.status();
         }));
-        cr.on('disconnected', mine(() => this._set('verbindet', 'Cluster renderer weg')));
+        cr.on('disconnected', mine(() => { this._hold(); this._hide(); this._set('verbindet', 'Cluster renderer weg'); }));
         cr.on('target', mine((name, state, holder, reason) => { if (name === TARGET) this._set(state === 'shown' ? 'an' : state, [holder, reason].filter(Boolean).join(', ')); }));
         cr.on('layer', mine((ref, state, reason) => { if (state === 'error') { this.fault = reason || 'Ebene abgelehnt'; this.log.warn('Ebene ' + ref + ': ' + reason); this.onChange(); } }));
         cr.on('refused', mine((op, ref, reason) => { this.fault = op + ': ' + reason; this.log.warn('abgelehnt: ' + this.fault); this.onChange(); }));
         cr.on('quarantine', mine((reason) => { if (reason) { this.fault = 'Bis zum nächsten Zündungswechsel gesperrt'; this.log.warn('Quarantaene: ' + reason); } else this.fault = ''; this.onChange(); }));
         cr.on('status', mine((text) => {
+            this._guard(text);
             const o = []; String(text || '').split('\n').forEach((l) => { const m = /^layer \d+ \w+ of (\S+) on panel, \w+ z -?\d+: shown/.exec(l); if (m && m[1] !== 'tachofarben' && o.indexOf(m[1]) < 0) o.push(m[1]); });
             if (o.join() !== this.others.join()) { this.others = o; this.onChange(); }
         }));
