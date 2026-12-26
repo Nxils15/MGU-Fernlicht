@@ -15,9 +15,10 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.5.0: Farben und BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) laufen auf dem F40 zusammen (Platz 0x103). Dort
-zeigt BMW sonst das M-Logo, darum fehlt es, und der Ortsname unten steht nicht mehr in der Mitte. Neu ist die Suche nach
-einem Platz, bei dem auch das bleibt, siehe **BMW-Feld behalten**. Ob es so einen gibt, ist noch offen.
+Version 0.6.0: Farben und BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) laufen auf dem F40 zusammen (Platz 0x103). Dort
+zeigt BMW sonst das M-Logo, darum fehlt es, und der Ortsname unten steht nicht mehr in der Mitte. Die Suche am F40 hat nur
+noch einen anderen Platz ergeben, auf dem beides gleichzeitig an ist: 0x104. Neu ist **Platz 104 ansehen**, siehe **BMW-Feld
+behalten**.
 
 ## Installieren
 
@@ -61,6 +62,8 @@ des Abbiegepfeils (0x105, bei manchen Autos 0x103) bleibt es an. Entdeckt hat da
 6. **Einmal prüfen:** im Stand abschnallen, Motor an. BMWs Gurt-Hinweis muss wie gewohnt kommen. Wenn nicht: **Zurück zur
    normalen Einstellung**.
 
+- **Platz 104 ansehen und fotografieren** (im Stand) legt die Farben für höchstens 85 Sekunden auf 0x104, dazu ein Gitter mit
+  Zahlen. Auf dem Foto ist damit abzulesen, wohin der Tacho diesen Platz zeichnet. Danach gilt wieder das Gemerkte.
 - **Probiert werden** nur Plätze, die der Tacho frei meldet: der des Abbiegepfeils, dann 0x102, 0x104, 0x101, danach andere
   Inhaltsklassen. Wofür BMW die drei nimmt, ist nicht bekannt. Zeigt BMW dort etwas an, gehen die Farben so lange weg.
 - **Tür auf, Warnungen:** Der Tacho sperrt den Platz, die Farben sind so lange weg und kommen danach wieder.

@@ -22,6 +22,8 @@ const FS = {
     // Ziel = BMW * k + Grund * (1 - k): Weiss wird zur Farbe, der dunkle Hintergrund bleibt, wie er ist
     r: one('r'), g: one('g'), b: one('b'),
     min: VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { gl_FragColor = vec4(max(' + AT + '.rgb, vec3(u_base)), 1.0); }',
+    // Messbild: links gruen, rechts magenta
+    mark: VAR + 'uniform sampler2D u_a;\nvoid main() { gl_FragColor = vec4(v_uv.x < 0.5 ? vec3(0.1, 1.0, 0.2) : vec3(1.0, 0.1, 1.0), texture2D(u_a, v_uv).r); }',
     ring: VAR + 'uniform sampler2D u_c;\nuniform sampler2D u_a;\nvoid main() { vec2 p = u_r.xy + v_uv * u_r.zw; gl_FragColor = vec4(texture2D(u_c, p).rgb, texture2D(u_a, p).r); }',
 };
 const TARGET = 'panel';
@@ -97,7 +99,7 @@ class Cluster {
         this.mode = m; this.layers.forEach((l) => this.cr.set(l.ref, { contend, yield: stay }));
     }
 
-    /** want: null (aus) oder { tint, ring, glow (Buffer, ring/glow null: kein Leuchten), base (0..1, Helligkeit des Tacho-Hintergrunds), art: { L: 'A'|'B'|'C', R: ... } } */
+    /** want: null (aus) oder { tint, ring, glow (Buffer, ring/glow null: kein Leuchten), base (0..1, Helligkeit des Tacho-Hintergrunds), art: { L: 'A'|'B'|'C', R: ... }, mark (Buffer oder null: Messbild) } */
     show(want) { this.want = want; this._apply(); }
     _apply() {
         const g = this._gate();
@@ -109,10 +111,18 @@ class Cluster {
         if (!this.want || g === 'weg') { this._drop(); return; }
         if (!this.cr) { if (g === 'halten') return; this._make(); }
         const w = this.want, cr = this.cr;
+        if (w.mark && !this.assets.mark) this._mark(w.mark);
         this._pixels('tint', w.tint);
         if (w.ring && w.glow) { this._pixels('ring', w.ring); this._pixels('glow', w.glow); }
-        this.layers.forEach((l) => { if (l.kind !== 'ring' && l.kind !== 'C' && l.base !== w.base) { l.base = w.base; cr.uniform(l.ref, 'u_base', [w.base]); } });
-        this.layers.forEach((l) => { const on = l.kind === 'ring' || l.kind === 'C' ? !!(w.ring && w.glow) && (l.kind === 'C') === (w.art[l.side] === 'C') : l.kind === w.art[l.side]; if (l.on !== on) { l.on = on; cr.set(l.ref, { visible: on }); } });
+        this.layers.forEach((l) => { if (l.kind !== 'ring' && l.kind !== 'C' && l.kind !== 'mark' && l.base !== w.base) { l.base = w.base; cr.uniform(l.ref, 'u_base', [w.base]); } });
+        this.layers.forEach((l) => { const on = l.kind === 'mark' ? !!w.mark : l.kind === 'ring' || l.kind === 'C' ? !!(w.ring && w.glow) && (l.kind === 'C') === (w.art[l.side] === 'C') : l.kind === w.art[l.side]; if (l.on !== on) { l.on = on; cr.set(l.ref, { visible: on }); } });
+    }
+    /** Das Messbild kommt nur beim Ansehen eines Platzes dazu, ueber den ganzen Tacho. */
+    _mark(buf) {
+        this.assets.mark = this.cr.asset({ target: TARGET, format: 'r8', w: M.GLOW[0], h: M.GLOW[1], sampling: 'bilinear' });
+        const m = this.mode.split(','), ref = this.cr.effect({ target: TARGET, klass: 'ambient', z: -800, x: 0, y: 0, w: M.W, h: M.H, visible: false, contend: Number(m[0]), yield: Number(m[1]), fs: FS.mark, blend: 'alpha', color_mask: 'rgba' });
+        this.cr.bind(ref, 'u_a', this.assets.mark); this.layers.push({ ref, side: 'L', kind: 'mark', on: false });
+        this._pixels('mark', buf);
     }
     _hide() { this.layers.forEach((l) => { if (l.on) { l.on = false; this.cr.set(l.ref, { visible: false }); } }); }
     _pixels(name, buf) { if (this.sent[name] === buf) return; this.sent[name] = buf; this.cr.pixels(this.assets[name], null, buf); }

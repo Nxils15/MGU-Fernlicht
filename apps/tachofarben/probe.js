@@ -12,15 +12,15 @@ const net = require('net');
 const { table, seen, free, BESIDE, MORE, FIELD } = require('./slots');
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock';
 const KLASSEN = [1024, 256, 512], VER = 3;
-const T = Object.assign({ settle: 3500, clear: 5000, show: 17000, answer: 35000, poll: 250 }, global.__probeTimes || {});
+const T = Object.assign({ settle: 3500, clear: 5000, show: 17000, answer: 35000, view: 85000, poll: 250 }, global.__probeTimes || {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const label = (c) => (c.slot === '0x203' ? 'Klasse ' + c.klass : 'Platz ' + c.slot.slice(2) + (c.klass ? ', Klasse ' + c.klass : ''));
 const short = (tab) => Object.keys(tab).map(Number).sort((a, b) => a - b).filter((s) => s < 0x300).map((s) => s.toString(16) + ':' + tab[s].status + (tab[s].rows.some((r) => r.id) ? '/' + tab[s].rows.filter((r) => r.id).map((r) => r.id.toString(16).slice(-3) + '.' + r.klass + '.' + r.map).join('+') : ''));
 
 class Probe {
-    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, status() -> Promise(Text) } */
-    constructor(io) { this.io = io; this.sock = null; this.up = false; this.busy = false; this.step = ''; this.results = []; this.end = ''; this.ask = null; this.kept = null; this.waits = []; this.stopFlag = false; this.ver = 0; }
+    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, mark(an) Messbild, status() -> Promise(Text) } */
+    constructor(io) { this.io = io; this.sock = null; this.up = false; this.busy = false; this.step = ''; this.results = []; this.end = ''; this.ask = null; this.kept = null; this.waits = []; this.stopFlag = false; this.ver = 0; this.look = null; }
     /** Hilfsdienst da, aber zu alt */
     old() { return this.up && this.ver > 0 && this.ver < VER; }
     connect() {
@@ -48,7 +48,7 @@ class Probe {
     stop() { this.stopFlag = true; if (this.ask) this.answer('no'); }
     answer(say) { const a = this.ask; this.ask = null; if (a) a.done(say); this.io.change(); }
 
-    _ask(name) { return new Promise((done) => { const t = setTimeout(() => { this.ask = null; done('no'); }, T.answer); this.ask = { name, till: Date.now() + T.answer, done: (y) => { clearTimeout(t); done(y); } }; this.io.change(); }); }
+    _ask(name) { return new Promise((done) => { const t = setTimeout(() => { this.ask = null; done('zeit'); }, T.answer); this.ask = { name, till: Date.now() + T.answer, done: (y) => { clearTimeout(t); done(y); } }; this.io.change(); }); }
     /**
      * Was probiert wird, das Wahrscheinlichste zuerst. Der Platz des Pfeils nur, wenn der Tacho ihn nicht als abgeschaltet
      * meldet (0x105 auch, wenn er gar nichts dazu sagt), die unbekannten nur, wenn er sie frei meldet.
@@ -62,7 +62,7 @@ class Probe {
         if (free(base, 0x220)) list.push({ slot: '0x220', klass: 0 });
         return list.filter((c) => !k || c.slot !== k.slot || c.klass !== k.klass);
     }
-    /** Antworten: 'all' alles da | 'logo' nur das M-Logo fehlt | 'field' BMWs Feld da, Farben nicht | 'no' */
+    /** Antworten: 'all' alles da | 'logo' nur das M-Logo fehlt | 'field' BMWs Feld da, Farben nicht | 'no' | 'zeit' nicht geantwortet */
     async run() {
         if (this.busy) return;
         this.busy = true; this.stopFlag = false; this.results = []; this.end = '';
@@ -102,13 +102,38 @@ class Probe {
             }
             this.end = full ? 'Gefunden: Farben, BMW-Feld und M-Logo' : this.kept ? 'Kein Platz mit M-Logo dabei. Es bleibt, wie es war' : 'Kein Treffer: Dieser Tacho schaltet das Feld immer ab';
         } catch (e) { this.end = e.message; }
-        if (changed && !full) {
-            if (this.io.art() !== art) this.io.art(art);
-            try { const m = await this.send({ op: 'back' }); this.kept = m.kept ? { slot: m.slot, klass: m.klass } : null; this.io.slot(m.slot); } catch (e) { this.io.log.warn('Versuch: ' + e.message); }
-        }
-        this.io.paint(null); this.busy = false; this.step = ''; this.ask = null;
+        if (changed && !full) await this._restore(art);
+        this._done();
         this.io.log.info('Versuch: ' + this.end + ' ' + this.report().replace(/\n/g, ' | ')); this.io.change();
     }
+    _done() { this.io.paint(null); this.busy = false; this.step = ''; this.ask = null; this.io.change(); }
+    async _restore(art) {
+        if (this.io.art() !== art) this.io.art(art);
+        try { const m = await this.send({ op: 'back' }); this.kept = m.kept ? { slot: m.slot, klass: m.klass } : null; this.io.slot(m.slot); } catch (e) { this.io.log.warn('Versuch: ' + e.message); }
+    }
+    /**
+     * Einen Platz nur ansehen, um den Tacho zu fotografieren: Farben und das Messbild (feld.js, mark). Endet mit "Fertig",
+     * beim Losfahren und von selbst; danach gilt wieder das Gemerkte.
+     */
+    async view(c) {
+        if (this.busy) return;
+        this.busy = true; this.stopFlag = false; this.end = '';
+        const art = this.io.art(), name = label(c); let changed = false;
+        try {
+            if (!this.up || this.old()) throw new Error('Erst Tacho Test im Store aktualisieren');
+            this._check(); this._say(name + ' ansehen'); this.io.paint(true);
+            changed = true; this.io.slot(c.slot); await this.send(Object.assign({ op: 'set' }, c));
+            await sleep(Math.min(1000, T.settle));
+            if (!(await this._wait(T.show, () => this.io.shown()))) throw new Error(name + ' zeigt gerade nichts');
+            this.look = { name, till: Date.now() + T.view, mark: true, over: false }; this.io.mark(true); this.io.change();
+            await this._wait(T.view, () => this.look.over);
+            this.end = 'Fertig. Beide Fotos in den Chat schicken';
+        } catch (e) { this.end = e.message; }
+        this.look = null; this.io.mark(false);
+        if (changed) await this._restore(art);
+        this._done(); this.io.log.info('Ansehen: ' + this.end);
+    }
+    setMark(on) { if (this.look) { this.look.mark = on; this.io.mark(on); this.io.change(); } }
     /** Das Ergebnis als kurzer Text (QR-Code): erst der Tacho ohne Farben, danach je Versuch nur, was anders ist. */
     report() {
         const base = this.results.length ? this.results[0].tab : [];

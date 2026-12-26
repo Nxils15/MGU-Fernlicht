@@ -150,4 +150,21 @@ class Feld {
         return out;
     }
 }
-module.exports = { Feld, SIDES, TINT, RING, GLOW, DIALS, W, H, share, onRing, place, GEOM };
+/**
+ * Das Messbild (r8, halbe Groesse des Tachos): ein Gitter alle 120 Punkte, jedes Feld mit Spalte und Reihe. Auf einem Foto
+ * ist damit abzulesen, wo ein fremder Platz unsere Ebene hinzeichnet, wie gross, und was er abschneidet.
+ */
+function mark() {
+    const w = 960, h = 360, step = 60, o = Buffer.alloc(w * h), font = ['7,5,5,5,7', '2,6,2,2,7', '7,1,7,4,7', '7,1,3,1,7', '5,5,7,1,1', '7,4,7,1,7', '7,4,7,5,7', '7,1,1,1,1', '7,5,7,5,7', '7,5,7,1,7'].map((q) => q.split(',').map(Number));
+    const box = (x0, y0, bw, bh, v) => { for (let y = Math.max(0, y0); y < Math.min(h, y0 + bh); y++) for (let x = Math.max(0, x0); x < Math.min(w, x0 + bw); x++) o[y * w + x] = v; };
+    for (let x = 0; x < w; x += step) box(x, 0, 1, h, 170);
+    for (let y = 0; y < h; y += step) box(0, y, w, 1, 170);
+    box(0, 0, w, 3, 255); box(0, h - 3, w, 3, 255); box(0, 0, 3, h, 255); box(w - 3, 0, 3, h, 255);
+    const put = (d, x, y) => font[d].forEach((bits, r) => { for (let c = 0; c < 3; c++) if (bits & (4 >> c)) box(x + c * 3, y + r * 3, 3, 3, 255); });
+    for (let r = 0; r < h / step; r++) for (let c = 0; c < w / step; c++) {
+        const x = c * step + 8, y = r * step + 8;
+        put(Math.floor(c / 10), x, y); put(c % 10, x + 12, y); put(r, x + 32, y + 18);
+    }
+    return o;
+}
+module.exports = { mark, Feld, SIDES, TINT, RING, GLOW, DIALS, W, H, share, onRing, place, GEOM };
