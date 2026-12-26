@@ -9,9 +9,9 @@
  * Beste, das er bestaetigt hat, sonst das, was vorher galt.
  */
 const net = require('net');
-const { table, seen, free, BESIDE, MORE, OVER, FIELD } = require('./slots');
+const { table, seen, free, front, BESIDE, MORE, FRONT, FIELD } = require('./slots');
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock';
-const KLASSEN = [1024, 256, 512], VER = 3;
+const KLASSEN = [1024, 256, 512], VER = 4;
 const T = Object.assign({ settle: 3500, clear: 5000, show: 17000, answer: 35000, view: 85000, poll: 250 }, global.__probeTimes || {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,7 +19,7 @@ const label = (c) => (c.slot === '0x203' ? 'Klasse ' + c.klass : 'Platz ' + c.sl
 const short = (tab) => Object.keys(tab).map(Number).sort((a, b) => a - b).filter((s) => s < 0x300).map((s) => s.toString(16) + ':' + tab[s].status + (tab[s].rows.some((r) => r.id) ? '/' + tab[s].rows.filter((r) => r.id).map((r) => r.id.toString(16).slice(-3) + '.' + r.klass + '.' + r.map).join('+') : ''));
 
 class Probe {
-    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, mark(an) Messbild, cover(Inhalte) davor legen, status() -> Promise(Text) } */
+    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, mark(an) Messbild, status() -> Promise(Text) } */
     constructor(io) { this.io = io; this.sock = null; this.up = false; this.busy = false; this.step = ''; this.results = []; this.end = ''; this.ask = null; this.kept = null; this.waits = []; this.stopFlag = false; this.ver = 0; this.look = null; }
     /** Hilfsdienst da, aber zu alt */
     old() { return this.up && this.ver > 0 && this.ver < VER; }
@@ -50,11 +50,12 @@ class Probe {
 
     _ask(name) { return new Promise((done) => { const t = setTimeout(() => { this.ask = null; done('zeit'); }, T.answer); this.ask = { name, till: Date.now() + T.answer, done: (y) => { clearTimeout(t); done(y); } }; this.io.change(); }); }
     /**
-     * Was probiert wird, das Wahrscheinlichste zuerst. Der Platz des Pfeils nur, wenn der Tacho ihn nicht als abgeschaltet
+     * Was probiert wird, das Wahrscheinlichste zuerst: 0x101 und 0x102, wo BMW auch neben dem M-Logo etwas liegen hat. Der Platz des Pfeils nur, wenn der Tacho ihn nicht als abgeschaltet
      * meldet (0x105 auch, wenn er gar nichts dazu sagt), die unbekannten nur, wenn er sie frei meldet.
      */
     _tries(base) {
         const has = (s) => (base[parseInt(s, 16)] ? base[parseInt(s, 16)].status !== 0 : s === '0x105'), near = BESIDE.filter(has), k = this.kept, list = [];
+        FRONT.forEach((slot) => { if (base[parseInt(slot, 16)] && front(base, parseInt(slot, 16)) && !free(base, parseInt(slot, 16))) list.push({ slot, klass: 0 }); });
         near.forEach((slot) => list.push({ slot, klass: 0 }));
         MORE.forEach((slot) => { if (free(base, parseInt(slot, 16))) list.push({ slot, klass: 0 }); });
         near.forEach((slot) => KLASSEN.forEach((klass) => list.push({ slot, klass })));
@@ -119,13 +120,14 @@ class Probe {
     async view(c) {
         if (this.busy) return;
         this.busy = true; this.stopFlag = false; this.end = '';
-        const art = this.io.art(), name = label(c), over = c.slot === '0x101' || c.slot === '0x102'; let changed = false;
+        const art = this.io.art(), name = label(c);
+        let changed = false;
         const note = async (n) => { let tab = {}; try { tab = table(await this.io.status()); } catch (e) { /* Renderer startet noch */ } this.results.push({ name: n, ours: seen(tab, parseInt(this.io.at(), 16), true), field: seen(tab, FIELD, false), tab: short(tab), say: '' }); this.io.change(); };
         try {
-            if (!this.up || this.old() || (over && this.ver < 4)) throw new Error('Erst Tacho Test im Store aktualisieren');
+            if (!this.up || this.old()) throw new Error('Erst Tacho Test im Store aktualisieren');
             this._check(); this._say(name + ' ansehen'); this.io.paint(true);
             if (!this.results.length) await note('Vorher');
-            changed = true; this.io.cover(over ? OVER : null); this.io.slot(c.slot); await this.send(Object.assign({ op: 'set' }, c));
+            changed = true; this.io.slot(c.slot); await this.send(Object.assign({ op: 'set' }, c));
             await sleep(Math.min(1000, T.settle));
             if (!(await this._wait(T.show, () => this.io.shown()))) throw new Error(name + ' zeigt gerade nichts');
             this.look = { name, till: Date.now() + T.view, mark: true, over: false }; this.io.mark(true); this.io.change();
@@ -133,7 +135,7 @@ class Probe {
             await note('Ansicht ' + c.slot.slice(2));
             this.end = 'Fertig. Das Foto in den Chat schicken';
         } catch (e) { if (changed) await note('Ansicht ' + c.slot.slice(2)); this.end = e.message; }
-        this.look = null; this.io.mark(false); this.io.cover(null);
+        this.look = null; this.io.mark(false);
         if (changed) { await this._restore(art); await sleep(T.settle * 2); await note('Danach'); }
         this._done(); this.io.log.info('Ansehen: ' + this.end);
     }

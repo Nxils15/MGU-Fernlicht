@@ -14,7 +14,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client');
 const M = require('./feld');
-const { table, seen, blocked, arrowOn } = require('./slots');
+const { table, seen, blocked, arrowOn, overOf } = require('./slots');
 
 const VAR = 'precision mediump float;\nvarying vec2 v_uv;\nuniform vec4 u_r;\n';
 const AT = 'texture2D(u_t, u_r.xy + v_uv * u_r.zw)', one = (c) => VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { float k = ' + AT + '.' + c + '; gl_FragColor = vec4(vec3(u_base * (1.0 - k)), k); }';
@@ -31,7 +31,7 @@ const TARGET = 'panel';
 class Cluster {
     constructor(log, onChange, socketPath) {
         this.log = log; this.onChange = onChange || (() => {}); this.path = socketPath;
-        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.mode = '0,1'; this.boxAt = 0; this.frontAt = 0; this.push = 0; this.pushes = []; this.over = null; this.log2 = []; this.sent = {};
+        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.mode = '0,1'; this.boxAt = 0; this.frontAt = 0; this.push = 0; this.pushes = []; this.over = null; this.shownAt = 0; this.isFront = false; this.log2 = []; this.sent = {};
     }
     /** Fahrzeugzustand 1..12 (kit/condition.js) */
     condition(n) {
@@ -51,14 +51,12 @@ class Cluster {
      */
     place(slot) {
         if (slot === this.slot) return;
-        this.slot = slot; this.boxAt = 0; this.pushes = []; clearInterval(this.poll); this.poll = null; this._hold();
+        this.slot = slot; this.over = overOf(slot); this.boxAt = 0; this.pushes = []; clearInterval(this.poll); this.poll = null; this._hold();
         if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 250);
         this._apply(); this.ask(); this.onChange();
     }
-    /** Inhalte von BMW, vor die wir uns auf 0x101 und 0x102 legen (nur beim Ansehen im Stand), sonst null. */
-    cover(ids) { this.over = ids; this.boxAt = 0; this.pushes = []; this.ask(); }
     _beside() { return this.slot !== '0x203'; }
-    _hold() { this.belt = true; this.first = true; this.clearAt = 0; }
+    _hold() { this.isFront = false; this.belt = true; this.first = true; this.clearAt = 0; }
     _guard(text) {
         const real = /^target panel: slot (0x[0-9a-f]+)/m.exec(text);
         if (real && real[1] !== this.slot) this.place(real[1]);
@@ -73,7 +71,8 @@ class Cluster {
     }
 
     /**
-     * Navigation: BMWs Abbiegepfeil liegt auf demselben Platz. Normal blendet der Cluster renderer ihn aus ("guide hold");
+     * Auf 0x101 und 0x102 liegt immer etwas von BMW (this.over), auf dem Platz des Abbiegepfeils nur bei Navigation; der
+     * Ablauf ist derselbe. BMWs Abbiegepfeil liegt auf demselben Platz. Normal blendet der Cluster renderer ihn aus ("guide hold");
      * liegen wir selbst dort, tut er das nicht, und sobald eine Route laeuft, bekaeme der Pfeil den Platz.
      * Darum, solange eine Route da ist: yield 0 (wir bleiben vor dem Pfeil). Ist der Pfeil schon zu sehen, kurz contend 1:
      * dann nimmt der Cluster renderer ihn weg, und BMW stellt ihn hinter uns wieder an. contend 1 naehme auch den
@@ -86,7 +85,10 @@ class Cluster {
         if (a.there) this.boxAt = t;
         const route = (!this.arrow || !!this.over) && !!this.boxAt && t - this.boxAt < 60;
         if (!route) this.pushes = [];
-        const lose = route && a.shown && !this.belt && !this.aside && !!this.want && this._gate() !== 'weg' && !seen(tab, s, true);
+        // eine Minute am Stueck vorn: die Zaehlung beginnt neu
+        this.isFront = seen(tab, s, true);
+        if (!this.isFront) this.shownAt = 0; else if (!this.shownAt) this.shownAt = t; else if (t - this.shownAt > 60) this.pushes = [];
+        const lose = route && a.shown && !this.belt && !this.aside && !!this.want && this._gate() !== 'weg' && !this.isFront;
         if (!lose) { this.frontAt = 0; this.push = 0; }
         else if (!this.frontAt) this.frontAt = t;
         else if (this.push) { if (t - this.push > 10) { this.push = 0; this.frontAt = t + 10; } }
