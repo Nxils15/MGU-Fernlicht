@@ -13,7 +13,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client');
 const M = require('./feld');
-const { table, blocked, BESIDE } = require('./slots');
+const { table, blocked } = require('./slots');
 
 const VAR = 'precision mediump float;\nvarying vec2 v_uv;\nuniform vec4 u_r;\n';
 const AT = 'texture2D(u_t, u_r.xy + v_uv * u_r.zw)', one = (c) => VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { float k = ' + AT + '.' + c + '; gl_FragColor = vec4(vec3(u_base * (1.0 - k)), k); }';
@@ -52,7 +52,7 @@ class Cluster {
         if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 500);
         this._apply(); this.ask(); this.onChange();
     }
-    _beside() { return BESIDE.indexOf(this.slot) >= 0; }
+    _beside() { return this.slot !== '0x203'; }
     _hold() { this.belt = true; this.first = true; this.clearAt = 0; }
     _guard(text) {
         const real = /^target panel: slot (0x[0-9a-f]+)/m.exec(text);

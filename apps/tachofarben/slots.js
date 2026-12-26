@@ -3,11 +3,14 @@
  * slots.js - die Platz-Tabelle des Tachos, aus dem Status des Cluster renderers. Reine Logik.
  *
  * 0x203  ganzer Tacho; BMWs rechtes Feld (0x200) geht dabei aus.
- * 0x105  (manche Autos 0x103) der Platz von BMWs Abbiegepfeil; BMWs rechtes Feld bleibt an. Gefunden und am G05 bestaetigt
+ * 0x105  (manche Autos 0x103, so der F40) der Platz von BMWs Abbiegepfeil; BMWs rechtes Feld bleibt an. Ohne Pfeil zeigt
+ *        BMW dort das M-Logo: das fehlt, solange wir den Platz haben, und der Ortsname rueckt zur Seite. Gefunden und am G05 bestaetigt
  *        von SzymonStach19 (github.com/SzymonStach19/m-logo-overlay). BMW zeigt dort auch den Gurt-Hinweis: blocked()
  *        sagt, wann die Farben dafuer weg muessen.
+ * 0x101, 0x102, 0x104  unbekannt, wofuer BMW sie nimmt. Nur probiert, wenn der Tacho sie frei meldet; zeigt BMW dort
+ *        irgendetwas an, gehen die Farben weg.
  */
-const OURS = [0x10004f8, 0x1000400], ARROW = 0x1000310, FIELD = 0x200, BESIDE = ['0x105', '0x103'];
+const OURS = [0x10004f8, 0x1000400], ARROW = 0x1000310, FIELD = 0x200, BESIDE = ['0x105', '0x103'], MORE = ['0x102', '0x104', '0x101'];
 
 /** { platz: { status, rows: [{ id, klass, map }] } }; map 1, 2: zu sehen, 3: wartet dahinter, 0: nicht angemeldet. */
 function table(text) {
@@ -29,6 +32,9 @@ function blocked(tab, slot, arrow) {
     const t = tab[slot];
     if (!t) return false;
     const other = t.rows.filter((r) => r.map && OURS.indexOf(r.id) < 0), route = other.some((r) => r.id === ARROW);
+    if (BESIDE.indexOf('0x' + slot.toString(16)) < 0) return other.length > 0;
     return other.some((r) => (r.id === ARROW ? !!arrow : r.map !== 3 || !route));
 }
-module.exports = { table, seen, blocked, BESIDE, FIELD, OURS };
+/** Der Tacho meldet den Platz frei: eingeschaltet, und nichts darauf angemeldet. */
+const free = (tab, slot) => !!tab[slot] && tab[slot].status === 1 && !tab[slot].rows.some((r) => r.map);
+module.exports = { table, seen, blocked, free, BESIDE, MORE, FIELD, OURS };

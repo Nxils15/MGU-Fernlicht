@@ -9,12 +9,14 @@ const path = require('path');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
+const qr = require('./kit/qr');
 const { watchCondition } = require('./kit/condition');
 const F = require('./farben');
 const M = require('./feld');
 const { Cluster } = require('./cluster');
+const VERSION = require('./kit/app-spec.json').version, code = { txt: '', q: null };
 const { BcButton } = require('./bc');
-const { Probe } = require('./probe');
+const { Probe, label } = require('./probe');
 
 const W = 1600, H = 520, TABS = ['Farben', 'Vorlagen', 'BMW-Feld', 'Einrichten'], SETUP = 3, PEEK_MS = 13000;
 const INNER = { speedo: 1, tach: -1, fuel: -1, oil: 1 }, SHOW_MS = 8000, TEST_MS = 25000, PARKED = 3, PINK = '#ff00ff';
@@ -61,7 +63,7 @@ function background(bg) {
     /** Mehrere Aenderungen kurz hintereinander gehen als eine auf den Tacho. */
     b.apply = () => { if (!applyT) applyT = setTimeout(() => { applyT = null; try { apply(); } catch (e) { log.error('anwenden', e); } }, 60); };
     /** BC-Taste: BMWs eigenes Feld zeigen, solange geblaettert wird. Ist der Versuch gelungen, bleibt es ohnehin an. */
-    b.bc = new BcButton(signals, log, () => { if (b.feld === 'peek' && b.on && !b.probe.kept && !b.probe.busy) b.look(); });
+    b.bc = new BcButton(signals, log, () => { if (b.feld === 'peek' && b.on && !b.probe.kept && !b.probe.busy && cl.slot === '0x203') b.look(); });
     b.probe = new Probe({ log, change: changed, parked: () => b.parked(), shown: () => cl.state === 'an' && !cl.belt, slot: (s) => cl.place(s), art: (v) => { if (v) { b.art = v; b.apply(); save(); } return b.art; }, status: () => cl.text(), paint: (on) => { b.paint = on; b.peek = 0; b.test = 0; b.line = false; if (on === null && b.probe.kept) b.on = true; b.apply(); save(); changed(); } });
     b.look = () => { b.peek = now() + PEEK_MS; b.apply(); changed(); };
     b.setFeld = (f) => { b.feld = f; b.peek = 0; b.apply(); save(); changed(); };
@@ -184,37 +186,57 @@ mgu.run({
             if (c.state === 'verbindet') return ['Verbinde mit Cluster renderer. Ist er im Store installiert?', t.warn];
             return ['Wartet: der Tacho zeigt gerade etwas anderes' + (c.reason ? ' (' + c.reason.slice(0, 40) + ')' : ''), t.warn];
         }
+        /** Das Ergebnis als QR-Code: ein Foto davon ist auch im Dunkeln lesbar. */
+        function drawCode(cv, t, p) {
+            const has = !p.busy && p.results.length > 1, txt = has ? 'Tacho Farben ' + VERSION + '\n' + p.report() : '';
+            G.panel(cv, t, 660, 44, 440, 468, 'Ergebnis fürs Handy');
+            if (!has) { ['Nach der Suche steht hier ein', 'QR-Code. Mit der Handykamera', 'scannen oder abfotografieren.'].forEach((q, i) => cv.text(q, 684, 118 + i * 29, 21, t.dim, lit)); return; }
+            if (code.txt !== txt) { code.txt = txt; try { code.q = qr.encode(Buffer.from(txt, 'utf8'), { ecl: 'L' }); } catch (e) { code.q = null; } }
+            const q = code.q; if (!q) return;
+            const sc = cv.textScale || 1, n = q.size + 8, dev = Math.max(1, Math.floor(392 * sc / n)), side = dev * n / sc, ox = Math.round((880 - side / 2) * sc), oy = Math.round((302 - side / 2) * sc);
+            cv.fillRect(ox / sc, oy / sc, side, side, '#ffffff');
+            for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size;) {
+                if (!q.get(x, y)) { x++; continue; }
+                let e = x; while (e < q.size && q.get(e, y)) e++;
+                cv.fillRect((ox + (x + 4) * dev) / sc, (oy + (y + 4) * dev) / sc, (e - x) * dev / sc, dev / sc, '#000000'); x = e;
+            }
+        }
         function drawBox(cv, t) {
             const p = b.probe, park = b.parked(), left = Math.max(0, Math.ceil((b.peek - now()) / 1000));
             const line = (x, y, l, c, z) => l.forEach((q, i) => cv.text(q, x, y + i * (z ? 27 : 29), z || 21, c || t.text, lit));
             G.panel(cv, t, 24, 44, 620, 468, 'BMW-Feld neben den Farben behalten');
             if (p.ask) {
-                line(48, 118, [p.ask.name + ': Schau jetzt auf den Tacho.', 'Was siehst du? Farben an den Ringen und rechts das', 'Feld von BMW? (' + Math.max(0, Math.ceil((p.ask.till - Date.now()) / 1000)) + ' s)']);
-                G.button(cv, t, 48, 214, 572, 72, 'Beides: Farben und BMW-Feld', act(() => p.answer('both')), { primary: true, key: 'pja' });
-                G.button(cv, t, 48, 300, 572, 64, 'Nur das BMW-Feld, keine Farben', act(() => p.answer('field')), { key: 'pfeld' });
-                G.button(cv, t, 48, 378, 572, 64, 'Nur Farben, oder sieht falsch aus', act(() => p.answer('no')), { key: 'pnein' });
+                line(48, 118, [p.ask.name + ': Schau jetzt auf den Tacho.', 'Drück auch mal BC. Sind Farben, BMW-Feld und oben', 'das M-Logo da, und der Ort unten mittig? (' + Math.max(0, Math.ceil((p.ask.till - Date.now()) / 1000)) + ' s)']);
+                G.button(cv, t, 48, 208, 572, 64, 'Alles da, auch das M-Logo', act(() => p.answer('all')), { primary: true, key: 'pja' });
+                G.button(cv, t, 48, 282, 572, 60, 'M-Logo fehlt oder Ort verschoben', act(() => p.answer('logo')), { key: 'plogo' });
+                G.button(cv, t, 48, 352, 572, 60, 'Farben fehlen', act(() => p.answer('field')), { key: 'pfeld' });
+                G.button(cv, t, 48, 422, 572, 60, 'BMW-Feld fehlt oder sieht falsch aus', act(() => p.answer('no')), { key: 'pnein' });
             } else if (p.busy) {
                 line(48, 118, ['Läuft: ' + p.step, 'Der Tacho kann dabei kurz flackern oder neu', 'starten. Bitte stehen bleiben.']);
                 G.button(cv, t, 48, 320, 572, 72, 'Abbrechen', act(() => p.stop()), { key: 'pstop' });
             } else {
-                line(48, 118, ['Zeichnet die Farben auf einem anderen Platz, bei dem', 'BMWs Feld stehen bleibt. Vorher: Auto steht, Zündung', 'an, angeschnallt, Navigation aus, und rechts ist mit', 'der BC-Taste eine BMW-Seite eingeblendet.']);
-                G.button(cv, t, 48, 246, 572, 76, !p.up ? 'Erst Tacho Test installieren' : park ? 'Versuch starten' : 'Nur im Stand', p.up && park ? act(() => p.run()) : null, { primary: p.up && park, busy: !p.up || !park, key: 'prun' });
+                line(48, 118, p.kept ? ['Farben und BMW-Feld laufen zusammen. Fehlt das', 'M-Logo, such weiter: Auto steht, Zündung an, alle', 'angeschnallt, Türen zu, Navigation aus, rechts eine', 'BMW-Seite. Findet sich nichts, bleibt alles wie jetzt.'] : ['Zeichnet die Farben auf einem anderen Platz, bei dem', 'BMWs Feld stehen bleibt. Vorher: Auto steht, Zündung', 'an, angeschnallt, Navigation aus, und rechts ist mit', 'der BC-Taste eine BMW-Seite eingeblendet.']);
+                G.button(cv, t, 48, 246, 572, 76, !p.up ? 'Erst Tacho Test installieren' : p.old() ? 'Erst Tacho Test aktualisieren' : !park ? 'Nur im Stand' : p.kept ? 'M-Logo suchen' : 'Versuch starten', p.up && park && !p.old() ? act(() => p.run()) : null, { primary: p.up && park && !p.old(), busy: !p.up || !park || p.old(), key: 'prun' });
                 if (p.kept) G.button(cv, t, 48, 336, 572, 56, 'Zurück zur normalen Einstellung', act(() => p.reset()), { confirm: true, key: 'preset' });
             }
-            const say = p.kept && !p.busy ? ['BMW-Feld bleibt an (' + (p.kept.slot === '0x203' ? 'Klasse ' + p.kept.klass : 'Platz ' + p.kept.slot.slice(2)) + ')', '#2fd27a'] : [p.end, /^Kein|Abge|fehl|nicht|Erst|Rechts/.test(p.end) ? t.warn : t.dim];
-            if (say[0]) line(48, 440, [say[0].slice(0, 62)], say[1]);
+            const good = '#2fd27a', bad = /^Kein|Abge|fehl|nicht|Erst|Rechts/.test(p.end);
+            if (!p.ask && !p.busy) {
+                if (p.kept) line(48, 436, ['BMW-Feld bleibt an (' + label(p.kept) + ')'], good);
+                if (p.end) line(48, p.kept ? 468 : 436, [p.end.slice(0, 62)], bad ? t.warn : t.dim);
+            }
+            if (p.kept || p.busy || p.results.length) drawCode(cv, t, p); else {
             G.panel(cv, t, 660, 44, 440, 468, 'Bis dahin: BC-Taste');
             G.button(cv, t, 684, 100, 392, 56, 'Zeigt das BMW-Feld', act(() => b.setFeld('peek')), { primary: b.feld === 'peek', key: 'fpeek' });
             G.button(cv, t, 684, 168, 392, 56, 'Macht nichts', act(() => b.setFeld('off')), { primary: b.feld === 'off', key: 'foff' });
             line(684, 262, ['Beim Druck auf BC gehen die Farben', 'aus und BMWs Feld kommt. Etwa 10 s', 'nach dem letzten Druck kommen die', 'Farben wieder.'], t.dim);
             G.button(cv, t, 684, 396, 392, 60, left ? 'BMW-Feld (' + left + ' s)' : 'Jetzt zeigen', p.busy ? null : act(b.look), { busy: !!left || p.busy, key: 'look' });
             cv.text('BC-Taste: ' + (b.bc.count ? b.bc.count + ' mal erkannt' : 'noch nicht erkannt'), 684, 490, 20, b.bc.count ? '#2fd27a' : t.dim, lit);
-            G.panel(cv, t, 1116, 44, 460, 468, 'Ergebnis (bitte fotografieren)');
+            }
+            G.panel(cv, t, 1116, 44, 460, 468, 'Ergebnis');
             if (!p.results.length) line(1140, 118, ['Noch kein Versuch.'], t.dim);
-            p.results.slice(-8).forEach((r, i) => {
-                const y = 112 + i * 49;
-                cv.text(r.name, 1140, y, 19, t.text, lit); cv.text('Farben ' + (r.ours ? 'ja' : 'nein') + '  BMW ' + (r.field ? 'ja' : 'nein') + (r.no ? '  (nicht gesehen)' : ''), 1290, y, 19, r.ours && r.field ? '#2fd27a' : t.dim, lit);
-                cv.text(r.tab.join(' ').slice(0, 62), 1140, y + 20, 14, t.dim, lit);
+            p.results.slice(-12).forEach((r, i) => {
+                const y = 112 + i * 32, own = { all: 'alles da', logo: 'ohne M-Logo', field: 'ohne Farben', no: 'passt nicht' }[r.say];
+                cv.text(r.name, 1140, y, 19, t.text, lit); cv.text(own || (r.name === 'Ohne Farben' ? '' : r.ours ? (r.field ? 'schau auf den Tacho' : 'BMW-Feld aus') : 'zeigt nichts'), 1370, y, 19, r.say === 'all' || r.say === 'logo' ? good : t.dim, lit);
             });
         }
         function drawSetup(cv, t) {

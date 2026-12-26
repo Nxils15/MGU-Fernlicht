@@ -4,7 +4,9 @@
  *
  * Hintergrund: Solange eine App ueber den ganzen Tacho zeichnet, schaltet der Tacho BMWs rechtes Feld ab. Bekannt ist
  * das fuer Platz 0x203. Auf dem Platz des Abbiegepfeils (0x105, manche Autos 0x103) bleibt es an: am G05 bestaetigt von
- * SzymonStach19/m-logo-overlay. Ob das hier auch geht, probiert die App Tacho Farben im Stand aus, danach noch Klassen.
+ * SzymonStach19/m-logo-overlay, am F40 von Nils. Dafuer fehlt dort das M-Logo; ob ein anderer Platz oder eine andere
+ * Klasse auch das stehen laesst, probiert die App Tacho Farben im Stand aus. Plaetze ausser 0x203 werden sofort
+ * freigegeben, wenn nichts mehr gezeigt wird.
  *
  * Sicherheit:
  *  - nur die Werte aus ALLOWED, nichts sonst aus der Anfrage kommt in die Einstellung;
@@ -12,8 +14,8 @@
  *  - meldet sich die App LEASE_MS lang nicht oder trennt sie sich, gilt wieder die normale Einstellung;
  *  - dauerhaft (STATE) nur nach { op: 'keep' }: dann setzt der Dienst den Wert bei jedem Start wieder.
  *
- * Eine Zeile JSON je Nachricht: { op: 'set', klass, slot } | { op: 'keep' } | { op: 'reset' } | { op: 'state' }
- * Antwort: { ok, error, klass, slot, kept }
+ * Eine Zeile JSON je Nachricht: { op: 'set', klass, slot } | { op: 'keep' } | { op: 'back' } (Versuch beenden, es gilt wieder
+ * das Dauerhafte) | { op: 'reset' } | { op: 'state' }. Antwort: { ok, error, klass, slot, kept, v }
  */
 const fs = require('fs');
 const net = require('net');
@@ -23,10 +25,10 @@ const { execFile } = require('child_process');
 const UNIT = 'cluster-render.service', NAME = 'zz-tacho-probe.conf';
 const RUN = process.env.PROBE_RUN || '/run/systemd/system', DIR = path.join(RUN, UNIT + '.d'), FILE = path.join(DIR, NAME);
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock', STATE = process.env.PROBE_STATE || '/var/opt/tacho-probe/state.json';
-const SYSTEMCTL = process.env.PROBE_SYSTEMCTL || 'systemctl', LEASE_MS = Number(process.env.PROBE_LEASE) || 80000;
-const ALLOWED = { slot: ['0x203', '0x105', '0x103', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
-// Platz von BMWs Abbiegepfeil und Gurt-Hinweis: dort sofort freigeben, wenn nichts mehr gezeigt wird
-const BESIDE = ['0x105', '0x103'];
+const SYSTEMCTL = process.env.PROBE_SYSTEMCTL || 'systemctl', LEASE_MS = Number(process.env.PROBE_LEASE) || 120000;
+const ALLOWED = { slot: ['0x203', '0x105', '0x103', '0x101', '0x102', '0x104', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
+// Fassung der Schnittstelle: 3 kennt 'back' und die Plaetze 0x101, 0x102, 0x104
+const VER = 3;
 const log = (m) => console.log('tacho-probe: ' + m);
 
 const ctl = (args) => new Promise((ok, no) => execFile(SYSTEMCTL, args, { timeout: 20000, maxBuffer: 1 << 20 }, (e, out, err) => (e ? no(new Error('systemctl ' + args[0] + ': ' + (String(err || '').trim() || e.message).slice(0, 160))) : ok(String(out)))));
@@ -49,7 +51,7 @@ async function put(c) {
     else {
         const line = await baseLine();
         try { fs.mkdirSync(DIR); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + (BESIDE.indexOf(c.slot) >= 0 ? ' -s panel_linger_ms=0' : '') + '\n'); fs.renameSync(FILE + '.tmp', FILE);
+        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + (c.slot !== '0x203' ? ' -s panel_linger_ms=0' : '') + '\n'); fs.renameSync(FILE + '.tmp', FILE);
     }
     await ctl(['daemon-reload']);
     await ctl(['restart', UNIT]);
@@ -74,6 +76,9 @@ async function run(m, sock) {
         clearTimeout(lease); lease = null; holder = null;
         try { fs.mkdirSync(path.dirname(STATE)); } catch (e) { if (e.code !== 'EEXIST') throw e; }
         fs.writeFileSync(STATE + '.tmp', JSON.stringify(cur)); fs.renameSync(STATE + '.tmp', STATE); kept = !plain(cur);
+    } else if (m.op === 'back') {
+        if (holder && holder !== sock) throw new Error('kein Versuch offen');
+        await back('Versuch beendet');
     } else if (m.op === 'reset') {
         try { fs.unlinkSync(STATE); } catch (e) { if (e.code !== 'ENOENT') throw e; }
         kept = false; await back('zurueckgesetzt');
@@ -84,7 +89,7 @@ function queue(fn) { const p = chain.then(fn); chain = p.catch((e) => log(e.mess
 const server = net.createServer((s) => {
     let buf = '';
     s.setEncoding('utf8');
-    const say = (error) => { if (!s.destroyed) s.write(JSON.stringify({ ok: !error, error: error || undefined, klass: cur.klass, slot: cur.slot, kept }) + '\n'); };
+    const say = (error) => { if (!s.destroyed) s.write(JSON.stringify({ ok: !error, error: error || undefined, klass: cur.klass, slot: cur.slot, kept, v: VER }) + '\n'); };
     s.on('data', (d) => {
         buf += d;
         if (buf.length > 4096) { s.destroy(); return; }
