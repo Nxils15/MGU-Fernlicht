@@ -35,6 +35,11 @@ function blocked(tab, slot, arrow) {
     if (BESIDE.indexOf('0x' + slot.toString(16)) < 0) return other.length > 0;
     return other.some((r) => (r.id === ARROW ? !!arrow : r.map !== 3 || !route));
 }
+/** BMWs Abbiegepfeil (CarPlay) auf diesem Platz: there angemeldet, shown zu sehen. Nur auf seinem eigenen Platz. */
+function arrowOn(tab, slot) {
+    const rows = BESIDE.indexOf('0x' + slot.toString(16)) >= 0 && tab[slot] && tab[slot].status !== 0 ? tab[slot].rows.filter((r) => r.id === ARROW && r.map) : [];
+    return { there: rows.length > 0, shown: rows.some((r) => r.map !== 3) };
+}
 /** Der Tacho meldet den Platz frei: eingeschaltet, und nichts darauf angemeldet. */
 const free = (tab, slot) => !!tab[slot] && tab[slot].status === 1 && !tab[slot].rows.some((r) => r.map);
-module.exports = { table, seen, blocked, free, BESIDE, MORE, FIELD, OURS };
+module.exports = { table, seen, blocked, arrowOn, free, BESIDE, MORE, FIELD, OURS };

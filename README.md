@@ -65,8 +65,9 @@ des Abbiegepfeils (0x105, bei manchen Autos 0x103) bleibt es an. Entdeckt hat da
   Inhaltsklassen. Wofür BMW die drei nimmt, ist nicht bekannt. Zeigt BMW dort etwas an, gehen die Farben so lange weg.
 - **Tür auf, Warnungen:** Der Tacho sperrt den Platz, die Farben sind so lange weg und kommen danach wieder.
 - **Gurt-Hinweis:** BMW zeigt ihn auf demselben Platz. Die App gibt den Platz dafür frei, die Farben sind so lange weg.
-- **Abbiegepfeil:** Beginnt eine Route, liegt BMWs Pfeil hinter den Farben. Settings, "Bei Navigation: BMWs Abbiegepfeil
-  zeigen" dreht das um. Läuft die Route schon vorher, kommen die Farben erst danach.
+- **Abbiegepfeil (CarPlay):** Bei einer Route bleiben die Farben an, und BMWs Kasten mit der Richtungsanweisung liegt
+  dahinter, wie sonst auch, wenn der Cluster renderer ihn ausblendet. Zu Beginn der Route ist er kurz zu sehen. Settings,
+  "Bei Navigation: BMWs Abbiegepfeil zeigen" dreht das um. Sind die Farben ganz aus, erscheint der Kasten.
 - Der Tacho kann beim Versuch kurz flackern oder neu starten. Geändert wird nur eine Einstellung des Cluster renderers, und
   nur bis zum nächsten Neustart der Headunit; dauerhaft erst nach deiner Bestätigung. Ohne Treffer, bei Abbruch und beim Losfahren
   gilt sofort wieder das, was vorher war.

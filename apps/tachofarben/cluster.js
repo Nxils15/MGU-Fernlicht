@@ -5,7 +5,8 @@
  * Es wird kein Tacho nachgebaut: BMWs eigene Pixel werden eingefaerbt. Jeder Farbkanal des Displays wird mit dem Wert
  * aus dem Bild "tint" multipliziert (Art A: je Kanal eine Ebene, Ziel * k + Grund * (1 - k); Art B: eine Ebene mit "min").
  * Weisse Zahlen nehmen so genau die Farbe an, Schwarz bleibt Schwarz, Nadel und Werte laufen von BMW weiter. Darueber
- * liegt auf Wunsch das Leuchten, nur dazugezaehlt: Striche und Nadel bleiben sichtbar. Die Ebenen sind unterste Klasse (ambient) und draengen niemanden weg (contend 0).
+ * liegt auf Wunsch das Leuchten, nur dazugezaehlt: Striche und Nadel bleiben sichtbar. Die Ebenen sind unterste Klasse (ambient) und draengen niemanden
+ * weg (contend 0); einzige Ausnahme ist BMWs Abbiegepfeil, siehe _route().
  * Geht die App weg, ist nach dem Abbau der Verbindung wieder der BMW-Tacho da.
  *
  * Beim Abstellen (Fahrzeugzustand 12 oder bis 5) wird alles abgebaut, bei 8 nichts Neues gezeigt: Ebenen,
@@ -13,7 +14,7 @@
  */
 const { ClusterRender } = require('./cluster_render_client');
 const M = require('./feld');
-const { table, blocked } = require('./slots');
+const { table, seen, blocked, arrowOn } = require('./slots');
 
 const VAR = 'precision mediump float;\nvarying vec2 v_uv;\nuniform vec4 u_r;\n';
 const AT = 'texture2D(u_t, u_r.xy + v_uv * u_r.zw)', one = (c) => VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { float k = ' + AT + '.' + c + '; gl_FragColor = vec4(vec3(u_base * (1.0 - k)), k); }';
@@ -28,7 +29,7 @@ const TARGET = 'panel';
 class Cluster {
     constructor(log, onChange, socketPath) {
         this.log = log; this.onChange = onChange || (() => {}); this.path = socketPath;
-        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.log2 = []; this.sent = {};
+        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.mode = '0,1'; this.boxAt = 0; this.frontAt = 0; this.push = 0; this.pushes = []; this.log2 = []; this.sent = {};
     }
     /** Fahrzeugzustand 1..12 (kit/condition.js) */
     condition(n) {
@@ -43,13 +44,13 @@ class Cluster {
 
     /**
      * Auf welchem Platz der Cluster renderer die Ebene zeigt (die App sagt, was sie erwartet; es gilt, was er selbst meldet).
-     * Auf dem Platz des Abbiegepfeils (slots.js) zeigt BMW auch den Gurt-Hinweis: dort wird die Tabelle zweimal je Sekunde
+     * Auf dem Platz des Abbiegepfeils (slots.js) zeigt BMW auch den Gurt-Hinweis: dort wird die Tabelle viermal je Sekunde
      * gelesen. Nach jedem Verbinden wird erst gezeichnet, wenn der Platz bekannt und frei ist.
      */
     place(slot) {
         if (slot === this.slot) return;
         this.slot = slot; clearInterval(this.poll); this.poll = null; this._hold();
-        if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 500);
+        if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 250);
         this._apply(); this.ask(); this.onChange();
     }
     _beside() { return this.slot !== '0x203'; }
@@ -63,7 +64,37 @@ class Cluster {
         else if (blocked(tab, parseInt(this.slot, 16), this.arrow)) { this.belt = true; this.first = false; this.clearAt = 0; }
         else if (this.belt) { if (!this.clearAt) this.clearAt = t; if (this.first || t - this.clearAt >= 1.5) this.belt = false; }
         if (!this.belt) this.first = false;
+        this._route(tab, t);
         if (was !== this.belt) { if (this._beside()) this.log.info('Platz ' + this.slot + (this.belt ? ': BMW braucht ihn, Farben weg' : ': frei')); this._apply(); this.onChange(); }
+    }
+
+    /**
+     * Navigation: BMWs Abbiegepfeil liegt auf demselben Platz. Normal blendet der Cluster renderer ihn aus ("guide hold");
+     * liegen wir selbst dort, tut er das nicht, und sobald eine Route laeuft, bekaeme der Pfeil den Platz.
+     * Darum, solange eine Route da ist: yield 0 (wir bleiben vor dem Pfeil). Ist der Pfeil schon zu sehen, kurz contend 1:
+     * dann nimmt der Cluster renderer ihn weg, und BMW stellt ihn hinter uns wieder an. contend 1 naehme auch den
+     * Gurt-Hinweis weg. Deshalb nur, wenn die eben gelesene Tabelle den Pfeil vorn zeigt, seit 1 s, und nur bis wir vorn
+     * sind. Klappt es viermal in einer Minute nicht, bleibt der Pfeil bis zum Ende der Route.
+     */
+    _route(tab, t) {
+        const s = parseInt(this.slot, 16), a = arrowOn(tab, s);
+        if (a.there) this.boxAt = t;
+        const route = !this.arrow && !!this.boxAt && t - this.boxAt < 60;
+        if (!route) this.pushes = [];
+        const lose = route && a.shown && !this.belt && !this.aside && !!this.want && this._gate() !== 'weg' && !seen(tab, s, true);
+        if (!lose) { this.frontAt = 0; this.push = 0; }
+        else if (!this.frontAt) this.frontAt = t;
+        else if (this.push) { if (t - this.push > 4) { this.push = 0; this.frontAt = t + 10; } }
+        else if (t - this.frontAt >= 1 && this.pushes.length < 4) {
+            this.pushes = this.pushes.filter((q) => t - q < 60).concat(t); this.push = t;
+            this.log.info('Route: Abbiegepfeil ausblenden (' + this.pushes.length + ')');
+        }
+        this._mode(this.push ? 1 : 0, route ? 0 : 1);
+    }
+    _mode(contend, stay) {
+        const m = contend + ',' + stay;
+        if (m === this.mode || !this.cr) return;
+        this.mode = m; this.layers.forEach((l) => this.cr.set(l.ref, { contend, yield: stay }));
     }
 
     /** want: null (aus) oder { tint, ring, glow (Buffer, ring/glow null: kein Leuchten), base (0..1, Helligkeit des Tacho-Hintergrunds), art: { L: 'A'|'B'|'C', R: ... } } */
@@ -87,7 +118,7 @@ class Cluster {
     _pixels(name, buf) { if (this.sent[name] === buf) return; this.sent[name] = buf; this.cr.pixels(this.assets[name], null, buf); }
     _make() {
         const cr = this.cr = new ClusterRender('tachofarben', this.path), asset = (s, format) => cr.asset({ target: TARGET, format, w: s[0], h: s[1], sampling: 'bilinear' });
-        this.sent = {}; this.layers = []; this.fault = ''; this._hold(); this._set('verbindet', '');
+        this.sent = {}; this.layers = []; this.mode = '0,1'; this.push = 0; this.frontAt = 0; this.fault = ''; this._hold(); this._set('verbindet', '');
         this.assets = { tint: asset(M.TINT, 'rgba8'), ring: asset(M.RING, 'rgba8'), glow: asset(M.GLOW, 'r8') };
         Object.keys(M.SIDES).forEach((side) => {
             const S = M.SIDES[side], add = (kind, fs, z, look, binds) => {
