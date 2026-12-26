@@ -23,7 +23,7 @@ const FS = {
     r: one('r'), g: one('g'), b: one('b'),
     min: VAR + 'uniform sampler2D u_t;\nuniform float u_base;\nvoid main() { gl_FragColor = vec4(max(' + AT + '.rgb, vec3(u_base)), 1.0); }',
     // Messbild: links gruen, rechts magenta
-    mark: VAR + 'uniform sampler2D u_a;\nvoid main() { gl_FragColor = vec4(v_uv.x < 0.5 ? vec3(0.1, 1.0, 0.2) : vec3(1.0, 0.1, 1.0), texture2D(u_a, v_uv).r); }',
+    mark: VAR + 'uniform sampler2D u_a;\nvoid main() { gl_FragColor = vec4(v_uv.x < 0.5 ? vec3(0.1, 1.0, 0.2) : vec3(1.0, 0.1, 1.0), texture2D(u_a, u_r.xy + v_uv * u_r.zw).r); }',
     ring: VAR + 'uniform sampler2D u_c;\nuniform sampler2D u_a;\nvoid main() { vec2 p = u_r.xy + v_uv * u_r.zw; gl_FragColor = vec4(texture2D(u_c, p).rgb, texture2D(u_a, p).r); }',
 };
 const TARGET = 'panel';
@@ -120,8 +120,8 @@ class Cluster {
     /** Das Messbild kommt nur beim Ansehen eines Platzes dazu, ueber den ganzen Tacho. */
     _mark(buf) {
         this.assets.mark = this.cr.asset({ target: TARGET, format: 'r8', w: M.GLOW[0], h: M.GLOW[1], sampling: 'bilinear' });
-        const m = this.mode.split(','), ref = this.cr.effect({ target: TARGET, klass: 'ambient', z: -800, x: 0, y: 0, w: M.W, h: M.H, visible: false, contend: Number(m[0]), yield: Number(m[1]), fs: FS.mark, blend: 'alpha', color_mask: 'rgba' });
-        this.cr.bind(ref, 'u_a', this.assets.mark); this.layers.push({ ref, side: 'L', kind: 'mark', on: false });
+        const m = this.mode.split(','), ref = this.cr.effect({ target: TARGET, klass: 'ambient', z: -800, x: 0, y: 0, w: M.W, h: M.UNTEN, visible: false, contend: Number(m[0]), yield: Number(m[1]), fs: FS.mark, blend: 'alpha', color_mask: 'rgba' });
+        this.cr.uniform(ref, 'u_r', [0, 0, 1, M.UNTEN / M.H]); this.cr.bind(ref, 'u_a', this.assets.mark); this.layers.push({ ref, side: 'L', kind: 'mark', on: false });
         this._pixels('mark', buf);
     }
     _hide() { this.layers.forEach((l) => { if (l.on) { l.on = false; this.cr.set(l.ref, { visible: false }); } }); }

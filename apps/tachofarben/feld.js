@@ -10,7 +10,10 @@ const GEOM = require('./geom');
 const F = require('./farben');
 const W = 1920, H = 720;
 const TINT = [480, 180], RING = [240, 90], GLOW = [960, 360];
-const SIDES = { L: { x: 0, y: 24, w: 860, h: 636 }, R: { x: 1060, y: 24, w: 860, h: 636 } };
+const SIDES = { L: { x: 0, y: 24, w: 860, h: 616 }, R: { x: 1060, y: 24, w: 860, h: 616 } };
+// Ab hier (y) nichts zeichnen: deckt eine App unten die Gangstufe ab, legt der Tacho einen schwarzen Kasten darueber, der bis
+// zum naechsten Abstellen bleibt. Der M-Tacho ist dort strenger (ab 646, beobachtet von Hyperionism/idrive7-cockpit-plus).
+const UNTEN = 640;
 // nie anfassen: Tempo, Gang, Tempolimit/Abstandstempomat, AUTO H, PARK, Mitte (bis auf die obersten Zahlen), Leiste unten
 const CUTS = [[350, 312, 712, 410], [1220, 304, 1456, 410], [488, 420, 720, 660], [1766, 166, 1873, 205], [1824, 215, 1903, 251],
     [752, 0, 1184, 720], [718, 122, 1202, 720], [0, 660, 1920, 720]];
@@ -152,19 +155,20 @@ class Feld {
 }
 /**
  * Das Messbild (r8, halbe Groesse des Tachos): ein Gitter alle 120 Punkte, jedes Feld mit Spalte und Reihe. Auf einem Foto
- * ist damit abzulesen, wo ein fremder Platz unsere Ebene hinzeichnet, wie gross, und was er abschneidet.
+ * ist damit abzulesen, wo ein fremder Platz unsere Ebene hinzeichnet, wie gross, und was er abschneidet. Es hoert bei UNTEN auf.
  */
 function mark() {
     const w = 960, h = 360, step = 60, o = Buffer.alloc(w * h), font = ['7,5,5,5,7', '2,6,2,2,7', '7,1,7,4,7', '7,1,3,1,7', '5,5,7,1,1', '7,4,7,1,7', '7,4,7,5,7', '7,1,1,1,1', '7,5,7,5,7', '7,5,7,1,7'].map((q) => q.split(',').map(Number));
     const box = (x0, y0, bw, bh, v) => { for (let y = Math.max(0, y0); y < Math.min(h, y0 + bh); y++) for (let x = Math.max(0, x0); x < Math.min(w, x0 + bw); x++) o[y * w + x] = v; };
     for (let x = 0; x < w; x += step) box(x, 0, 1, h, 170);
     for (let y = 0; y < h; y += step) box(0, y, w, 1, 170);
-    box(0, 0, w, 3, 255); box(0, h - 3, w, 3, 255); box(0, 0, 3, h, 255); box(w - 3, 0, 3, h, 255);
+    box(0, 0, w, 3, 255); box(0, UNTEN / 2 - 3, w, 3, 255); box(0, 0, 3, h, 255); box(w - 3, 0, 3, h, 255);
     const put = (d, x, y) => font[d].forEach((bits, r) => { for (let c = 0; c < 3; c++) if (bits & (4 >> c)) box(x + c * 3, y + r * 3, 3, 3, 255); });
     for (let r = 0; r < h / step; r++) for (let c = 0; c < w / step; c++) {
         const x = c * step + 8, y = r * step + 8;
-        put(Math.floor(c / 10), x, y); put(c % 10, x + 12, y); put(r, x + 32, y + 18);
+        put(Math.floor(c / 10), x, y); put(c % 10, x + 12, y); if (r < 5) put(r, x + 32, y + 18);
     }
+    o.fill(0, w * UNTEN / 2);
     return o;
 }
-module.exports = { mark, Feld, SIDES, TINT, RING, GLOW, DIALS, W, H, share, onRing, place, GEOM };
+module.exports = { mark, UNTEN, Feld, SIDES, TINT, RING, GLOW, DIALS, W, H, share, onRing, place, GEOM };
