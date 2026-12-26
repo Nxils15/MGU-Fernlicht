@@ -15,10 +15,10 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.6.1: Farben und BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) laufen auf dem F40 zusammen (Platz 0x103). Dort
-zeigt BMW sonst das M-Logo, darum fehlt es, und der Ortsname unten steht nicht mehr in der Mitte. Die Suche am F40 hat nur
-noch einen anderen Platz ergeben, auf dem beides gleichzeitig an ist: 0x104. Neu ist **Platz 104 ansehen**, siehe **BMW-Feld
-behalten**.
+Version 0.7.0: Farben und BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) laufen auf dem F40 zusammen (Platz 0x103). Dort
+zeigt BMW sonst das M-Logo, darum fehlt es, und der Ortsname unten steht nicht mehr in der Mitte. Ob ein anderer Platz beides
+stehen lässt, ist noch offen. Drei kommen in Frage (0x104, 0x102, 0x101) und lassen sich jetzt im Stand ansehen, siehe
+**BMW-Feld behalten**.
 
 ## Installieren
 
@@ -62,8 +62,10 @@ des Abbiegepfeils (0x105, bei manchen Autos 0x103) bleibt es an. Entdeckt hat da
 6. **Einmal prüfen:** im Stand abschnallen, Motor an. BMWs Gurt-Hinweis muss wie gewohnt kommen. Wenn nicht: **Zurück zur
    normalen Einstellung**.
 
-- **Platz 104 ansehen und fotografieren** (im Stand) legt die Farben für höchstens 85 Sekunden auf 0x104, dazu ein Gitter mit
-  Zahlen. Auf dem Foto ist damit abzulesen, wohin der Tacho diesen Platz zeichnet. Danach gilt wieder das Gemerkte.
+- **Ansehen: Platz 104, 102, 101** (nur im Stand) legt die Farben für höchstens 85 Sekunden dorthin, dazu ein Gitter mit
+  Zahlen. Auf dem Foto ist abzulesen, wohin der Tacho den Platz zeichnet. Danach gilt wieder das Gemerkte. Auf 102 und 101
+  liegt ständig etwas von BMW (Zielführung, vermutlich Ortsname und Ankunft); es ist so lange weg und kommt danach wieder.
+  Fehlt es danach noch, hilft ein Neustart der Headunit. Dafür braucht es **Tacho Test** ab 0.4.0.
 - **Probiert werden** nur Plätze, die der Tacho frei meldet: der des Abbiegepfeils, dann 0x102, 0x104, 0x101, danach andere
   Inhaltsklassen. Wofür BMW die drei nimmt, ist nicht bekannt. Zeigt BMW dort etwas an, gehen die Farben so lange weg.
 - **Schwarzer Kasten im Tacho:** Der Tacho legt ihn über alles, wenn eine App unten die Gangstufe abdeckt. Ab 0.6.1 zeichnet
@@ -71,7 +73,7 @@ des Abbiegepfeils (0x105, bei manchen Autos 0x103) bleibt es an. Entdeckt hat da
 - **Tür auf, Warnungen:** Der Tacho sperrt den Platz, die Farben sind so lange weg und kommen danach wieder.
 - **Gurt-Hinweis:** BMW zeigt ihn auf demselben Platz. Die App gibt den Platz dafür frei, die Farben sind so lange weg.
 - **Abbiegepfeil (CarPlay):** Bei einer Route bleiben die Farben an, und BMWs Kasten mit der Richtungsanweisung liegt
-  dahinter, wie sonst auch, wenn der Cluster renderer ihn ausblendet. Zu Beginn der Route ist er kurz zu sehen. Settings,
+  dahinter, wie sonst auch, wenn der Cluster renderer ihn ausblendet. Zu Beginn der Route ist er ein paar Sekunden zu sehen. Settings,
   "Bei Navigation: BMWs Abbiegepfeil zeigen" dreht das um. Sind die Farben ganz aus, erscheint der Kasten.
 - Der Tacho kann beim Versuch kurz flackern oder neu starten. Geändert wird nur eine Einstellung des Cluster renderers, und
   nur bis zum nächsten Neustart der Headunit; dauerhaft erst nach deiner Bestätigung. Ohne Treffer, bei Abbruch und beim Losfahren

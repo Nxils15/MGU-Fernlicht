@@ -9,7 +9,7 @@
  * Beste, das er bestaetigt hat, sonst das, was vorher galt.
  */
 const net = require('net');
-const { table, seen, free, BESIDE, MORE, FIELD } = require('./slots');
+const { table, seen, free, BESIDE, MORE, OVER, FIELD } = require('./slots');
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock';
 const KLASSEN = [1024, 256, 512], VER = 3;
 const T = Object.assign({ settle: 3500, clear: 5000, show: 17000, answer: 35000, view: 85000, poll: 250 }, global.__probeTimes || {});
@@ -19,7 +19,7 @@ const label = (c) => (c.slot === '0x203' ? 'Klasse ' + c.klass : 'Platz ' + c.sl
 const short = (tab) => Object.keys(tab).map(Number).sort((a, b) => a - b).filter((s) => s < 0x300).map((s) => s.toString(16) + ':' + tab[s].status + (tab[s].rows.some((r) => r.id) ? '/' + tab[s].rows.filter((r) => r.id).map((r) => r.id.toString(16).slice(-3) + '.' + r.klass + '.' + r.map).join('+') : ''));
 
 class Probe {
-    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, mark(an) Messbild, status() -> Promise(Text) } */
+    /** io: { log, change(), parked(), paint(on) Farben zeigen oder Tacho freigeben, shown() Ebene ist auf dem Tacho, slot('0x..') auf welchem Platz gezeichnet wird, art(neu?) Malart, mark(an) Messbild, cover(Inhalte) davor legen, status() -> Promise(Text) } */
     constructor(io) { this.io = io; this.sock = null; this.up = false; this.busy = false; this.step = ''; this.results = []; this.end = ''; this.ask = null; this.kept = null; this.waits = []; this.stopFlag = false; this.ver = 0; this.look = null; }
     /** Hilfsdienst da, aber zu alt */
     old() { return this.up && this.ver > 0 && this.ver < VER; }
@@ -112,32 +112,38 @@ class Probe {
         try { const m = await this.send({ op: 'back' }); this.kept = m.kept ? { slot: m.slot, klass: m.klass } : null; this.io.slot(m.slot); } catch (e) { this.io.log.warn('Versuch: ' + e.message); }
     }
     /**
-     * Einen Platz nur ansehen, um den Tacho zu fotografieren: Farben und das Messbild (feld.js, mark). Endet mit "Fertig",
+     * Einen Platz nur ansehen, um den Tacho zu fotografieren: Farben und das Messbild (feld.js, mark). Auf 0x101 und 0x102
+     * liegt staendig etwas von BMW; davor legen wir uns nur hier, im Stand und fuer hoechstens 85 s. Endet mit "Fertig",
      * beim Losfahren und von selbst; danach gilt wieder das Gemerkte.
      */
     async view(c) {
         if (this.busy) return;
         this.busy = true; this.stopFlag = false; this.end = '';
-        const art = this.io.art(), name = label(c); let changed = false;
+        const art = this.io.art(), name = label(c), over = c.slot === '0x101' || c.slot === '0x102'; let changed = false;
+        const note = async (n) => { let tab = {}; try { tab = table(await this.io.status()); } catch (e) { /* Renderer startet noch */ } this.results.push({ name: n, ours: seen(tab, parseInt(this.io.at(), 16), true), field: seen(tab, FIELD, false), tab: short(tab), say: '' }); this.io.change(); };
         try {
-            if (!this.up || this.old()) throw new Error('Erst Tacho Test im Store aktualisieren');
+            if (!this.up || this.old() || (over && this.ver < 4)) throw new Error('Erst Tacho Test im Store aktualisieren');
             this._check(); this._say(name + ' ansehen'); this.io.paint(true);
-            changed = true; this.io.slot(c.slot); await this.send(Object.assign({ op: 'set' }, c));
+            if (!this.results.length) await note('Vorher');
+            changed = true; this.io.cover(over ? OVER : null); this.io.slot(c.slot); await this.send(Object.assign({ op: 'set' }, c));
             await sleep(Math.min(1000, T.settle));
             if (!(await this._wait(T.show, () => this.io.shown()))) throw new Error(name + ' zeigt gerade nichts');
             this.look = { name, till: Date.now() + T.view, mark: true, over: false }; this.io.mark(true); this.io.change();
             await this._wait(T.view, () => this.look.over);
-            this.end = 'Fertig. Beide Fotos in den Chat schicken';
-        } catch (e) { this.end = e.message; }
-        this.look = null; this.io.mark(false);
-        if (changed) await this._restore(art);
+            await note('Ansicht ' + c.slot.slice(2));
+            this.end = 'Fertig. Das Foto in den Chat schicken';
+        } catch (e) { if (changed) await note('Ansicht ' + c.slot.slice(2)); this.end = e.message; }
+        this.look = null; this.io.mark(false); this.io.cover(null);
+        if (changed) { await this._restore(art); await sleep(T.settle * 2); await note('Danach'); }
         this._done(); this.io.log.info('Ansehen: ' + this.end);
     }
     setMark(on) { if (this.look) { this.look.mark = on; this.io.mark(on); this.io.change(); } }
     /** Das Ergebnis als kurzer Text (QR-Code): erst der Tacho ohne Farben, danach je Versuch nur, was anders ist. */
     report() {
-        const base = this.results.length ? this.results[0].tab : [];
-        return this.results.map((r, i) => (i ? r.name.replace('Platz ', 'P').replace('Klasse ', 'K').replace(', ', ' ') + (r.ours ? ' F' : '') + (r.field ? ' B' : '') + (r.say ? ' ' + r.say : '') + ' ' + r.tab.filter((x) => base.indexOf(x) < 0).join(' ') : r.tab.join(' '))).join('\n');
+        // Nach dem Ansehen zaehlt nur noch das, sonst wird der Code zu fein fuer die Handykamera
+        const first = this.results[0], base = first ? first.tab : [], seenOnly = this.results.some((r) => /^Ansicht/.test(r.name));
+        const list = seenOnly ? [first].concat(this.results.slice(1).filter((r) => /^(Ansicht|Danach)/.test(r.name)).slice(-6)) : this.results;
+        return list.map((r, i) => (i ? r.name.replace('Platz ', 'P').replace('Klasse ', 'K').replace(', ', ' ') + (r.ours ? ' F' : '') + (r.field ? ' B' : '') + (r.say ? ' ' + r.say : '') + ' ' + r.tab.filter((x) => base.indexOf(x) < 0).join(' ') : (r.name === 'Ohne Farben' ? '' : r.name + ' ') + r.tab.join(' '))).join('\n');
     }
     reset() { return this.send({ op: 'reset' }).then(() => { if (this.io.art() === 'C') this.io.art('A'); this.end = 'Normale Einstellung'; this.results = []; }, (e) => { this.end = e.message; }).then(() => this.io.change()); }
 }

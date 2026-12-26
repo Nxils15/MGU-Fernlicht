@@ -2,7 +2,7 @@
   "id": "tachofarben",
   "title": "Tacho Farben",
   "description": "Färbt den digitalen BMW-Tacho um: leuchtender Verlauf links und rechts, Farbe der Zahlen, für jeden Fahrmodus eigene Farben. Nadeln, Werte und Warnungen bleiben die von BMW.",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "vendor": "custom",
   "loggingId": "TFRB",
   "iconGlyph": "TF",

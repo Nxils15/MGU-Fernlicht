@@ -31,7 +31,7 @@ const TARGET = 'panel';
 class Cluster {
     constructor(log, onChange, socketPath) {
         this.log = log; this.onChange = onChange || (() => {}); this.path = socketPath;
-        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.mode = '0,1'; this.boxAt = 0; this.frontAt = 0; this.push = 0; this.pushes = []; this.log2 = []; this.sent = {};
+        this.cr = null; this.want = null; this.state = 'aus'; this.reason = ''; this.fault = ''; this.others = []; this.cond = undefined; this.aside = false; this.slot = '0x203'; this.belt = false; this.first = false; this.clearAt = 0; this.arrow = false; this.poll = null; this.mode = '0,1'; this.boxAt = 0; this.frontAt = 0; this.push = 0; this.pushes = []; this.over = null; this.log2 = []; this.sent = {};
     }
     /** Fahrzeugzustand 1..12 (kit/condition.js) */
     condition(n) {
@@ -51,10 +51,12 @@ class Cluster {
      */
     place(slot) {
         if (slot === this.slot) return;
-        this.slot = slot; clearInterval(this.poll); this.poll = null; this._hold();
+        this.slot = slot; this.boxAt = 0; this.pushes = []; clearInterval(this.poll); this.poll = null; this._hold();
         if (this._beside()) this.poll = setInterval(() => { if (this.cr && this.cr.ready) this.cr.status(); }, 250);
         this._apply(); this.ask(); this.onChange();
     }
+    /** Inhalte von BMW, vor die wir uns auf 0x101 und 0x102 legen (nur beim Ansehen im Stand), sonst null. */
+    cover(ids) { this.over = ids; this.boxAt = 0; this.pushes = []; this.ask(); }
     _beside() { return this.slot !== '0x203'; }
     _hold() { this.belt = true; this.first = true; this.clearAt = 0; }
     _guard(text) {
@@ -63,7 +65,7 @@ class Cluster {
         const tab = table(text), t = process.uptime(), was = this.belt;
         if (!this._beside()) this.belt = false;
         else if (!Object.keys(tab).length) return;
-        else if (blocked(tab, parseInt(this.slot, 16), this.arrow)) { this.belt = true; this.first = false; this.clearAt = 0; }
+        else if (blocked(tab, parseInt(this.slot, 16), this.arrow, this.over)) { this.belt = true; this.first = false; this.clearAt = 0; }
         else if (this.belt) { if (!this.clearAt) this.clearAt = t; if (this.first || t - this.clearAt >= 1.5) this.belt = false; }
         if (!this.belt) this.first = false;
         this._route(tab, t);
@@ -76,19 +78,20 @@ class Cluster {
      * Darum, solange eine Route da ist: yield 0 (wir bleiben vor dem Pfeil). Ist der Pfeil schon zu sehen, kurz contend 1:
      * dann nimmt der Cluster renderer ihn weg, und BMW stellt ihn hinter uns wieder an. contend 1 naehme auch den
      * Gurt-Hinweis weg. Deshalb nur, wenn die eben gelesene Tabelle den Pfeil vorn zeigt, seit 1 s, und nur bis wir vorn
-     * sind. Klappt es viermal in einer Minute nicht, bleibt der Pfeil bis zum Ende der Route.
+     * sind (der Cluster renderer wartet erst 2 s, dann laedt er; darum bis 10 s). Hoechstens viermal je Minute und zwanzigmal je Route,
+     * danach bleibt der Pfeil.
      */
     _route(tab, t) {
-        const s = parseInt(this.slot, 16), a = arrowOn(tab, s);
+        const s = parseInt(this.slot, 16), a = arrowOn(tab, s, this.over);
         if (a.there) this.boxAt = t;
-        const route = !this.arrow && !!this.boxAt && t - this.boxAt < 60;
+        const route = (!this.arrow || !!this.over) && !!this.boxAt && t - this.boxAt < 60;
         if (!route) this.pushes = [];
         const lose = route && a.shown && !this.belt && !this.aside && !!this.want && this._gate() !== 'weg' && !seen(tab, s, true);
         if (!lose) { this.frontAt = 0; this.push = 0; }
         else if (!this.frontAt) this.frontAt = t;
-        else if (this.push) { if (t - this.push > 4) { this.push = 0; this.frontAt = t + 10; } }
-        else if (t - this.frontAt >= 1 && this.pushes.length < 4) {
-            this.pushes = this.pushes.filter((q) => t - q < 60).concat(t); this.push = t;
+        else if (this.push) { if (t - this.push > 10) { this.push = 0; this.frontAt = t + 10; } }
+        else if (t - this.frontAt >= 1 && this.pushes.length < 20 && this.pushes.filter((q) => t - q < 60).length < 4) {
+            this.pushes.push(t); this.push = t;
             this.log.info('Route: Abbiegepfeil ausblenden (' + this.pushes.length + ')');
         }
         this._mode(this.push ? 1 : 0, route ? 0 : 1);

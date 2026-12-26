@@ -27,11 +27,11 @@ const RUN = process.env.PROBE_RUN || '/run/systemd/system', DIR = path.join(RUN,
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock', STATE = process.env.PROBE_STATE || '/var/opt/tacho-probe/state.json';
 const SYSTEMCTL = process.env.PROBE_SYSTEMCTL || 'systemctl', LEASE_MS = Number(process.env.PROBE_LEASE) || 120000;
 const ALLOWED = { slot: ['0x203', '0x105', '0x103', '0x101', '0x102', '0x104', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
-// Fassung der Schnittstelle: 3 kennt 'back' und die Plaetze 0x101, 0x102, 0x104
-const VER = 3;
-// Platz von BMWs Abbiegepfeil: dort darf eine Ebene, die es ausdruecklich verlangt (contend 1), BMWs Inhalt nach hinten
-// stellen. Tacho Farben verlangt es nur fuer den Pfeil, nie fuer den Gurt-Hinweis (cluster.js, _route).
-const ARROW = ['0x105', '0x103'];
+// Fassung der Schnittstelle: 3 kennt 'back' und die Plaetze 0x101, 0x102, 0x104; 4 darf auf 0x101 und 0x102 vor BMWs Inhalt
+const VER = 4;
+// Hier liegt BMWs Abbiegepfeil oder staendig etwas anderes von BMW (0x101, 0x102): dort darf eine Ebene, die es ausdruecklich verlangt (contend 1), BMWs Inhalt nach hinten
+// stellen. Tacho Farben verlangt es nur fuer den Pfeil und beim Ansehen im Stand, nie fuer den Gurt-Hinweis (cluster.js, _route).
+const FRONT = ['0x105', '0x103', '0x101', '0x102'];
 const log = (m) => console.log('tacho-probe: ' + m);
 
 const ctl = (args) => new Promise((ok, no) => execFile(SYSTEMCTL, args, { timeout: 20000, maxBuffer: 1 << 20 }, (e, out, err) => (e ? no(new Error('systemctl ' + args[0] + ': ' + (String(err || '').trim() || e.message).slice(0, 160))) : ok(String(out)))));
@@ -54,7 +54,7 @@ async function put(c) {
     else {
         const line = await baseLine();
         try { fs.mkdirSync(DIR); } catch (e) { if (e.code !== 'EEXIST') throw e; }
-        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + (c.slot !== '0x203' ? ' -s panel_linger_ms=0' : '') + (ARROW.indexOf(c.slot) >= 0 ? ' -s panel_take_over_stock=1' : '') + '\n'); fs.renameSync(FILE + '.tmp', FILE);
+        fs.writeFileSync(FILE + '.tmp', '[Service]\nExecStart=\nExecStart=' + line + ' -s panel_slot=' + c.slot + ' -s panel_content_class=' + c.klass + (c.slot !== '0x203' ? ' -s panel_linger_ms=0' : '') + (FRONT.indexOf(c.slot) >= 0 ? ' -s panel_take_over_stock=1' : '') + '\n'); fs.renameSync(FILE + '.tmp', FILE);
     }
     await ctl(['daemon-reload']);
     await ctl(['restart', UNIT]);
