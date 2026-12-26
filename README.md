@@ -15,9 +15,8 @@ Quelle im MGU Store: Einstellungen, Quelle hinzufügen, `Nxils15/MGU-Fernlicht`,
 
 # Tacho Farben
 
-Version 0.8.0: Farben und BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) laufen auf dem F40 zusammen (Platz 0x103), nur
-das M-Logo fehlt dort. Neu: Die Suche probiert zuerst 0x101 und 0x102, wo das Logo bleiben könnte. Das sind die Plätze für die
-Abbiegekarten von BMWs eigenem Navi. Im Auto ist das noch nicht bestätigt. Siehe **BMW-Feld behalten**.
+Version 0.9.0: Farben, BMWs rechtes Feld (Spotify, Bordcomputer, Reifen) und das M-Logo laufen auf dem F40 zusammen
+(Platz 0x101, im Auto bestätigt). Neu ist der Start mit der Headunit, siehe **Autostart**. Der ist nur am PC geprüft.
 
 ## Installieren
 
@@ -45,6 +44,17 @@ Abbiegekarten von BMWs eigenem Navi. Im Auto ist das noch nicht bestätigt. Sieh
 | Dunkler oder heller Streifen hinter den Zahlen | Settings, "Hintergrund ausgleichen" |
 | "Verbinde mit Cluster renderer" | Cluster renderer im Store installieren, Headunit neu starten |
 | Ring liegt daneben | Einrichten, Ring ausrichten |
+
+## Autostart
+
+Die App startet mit der Headunit, sie muss nicht geöffnet werden. Drei Fälle sind ab 0.9.0 (mit **Tacho Test** 0.4.1) behoben:
+
+- Das Auto meldet seinen Zustand doppelt, und eine der Meldungen steht noch auf "abgestellt".
+- Die Meldung "Motor läuft" geht beim Hochfahren verloren. Die App liest nach, und spätestens beim Fahren kommen die Farben.
+- Der gemerkte Platz ist noch nicht eingestellt. Die App wartet bis zu 90 Sekunden darauf, statt BMWs rechtes Feld zu
+  verdrängen, und Tacho Test versucht es etwa 10 Minuten lang weiter.
+
+Kommen die Farben trotzdem nicht: Auf der Seite **BMW-Feld** steht ein QR-Code mit dem Ablauf des Starts.
 
 ## BMW-Feld behalten
 

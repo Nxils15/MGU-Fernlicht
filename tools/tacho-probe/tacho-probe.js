@@ -15,7 +15,8 @@
  *  - dauerhaft (STATE) nur nach { op: 'keep' }: dann setzt der Dienst den Wert bei jedem Start wieder.
  *
  * Eine Zeile JSON je Nachricht: { op: 'set', klass, slot } | { op: 'keep' } | { op: 'back' } (Versuch beenden, es gilt wieder
- * das Dauerhafte) | { op: 'reset' } | { op: 'state' }. Antwort: { ok, error, klass, slot, kept, v }
+ * das Dauerhafte) | { op: 'reset' } | { op: 'state' }. Antwort: { ok, error, klass, slot, kept, want, v };
+ * want: das Dauerhafte, auch wenn es beim Hochfahren noch nicht eingestellt werden konnte (dann wird es wiederholt)
  */
 const fs = require('fs');
 const net = require('net');
@@ -26,6 +27,8 @@ const UNIT = 'cluster-render.service', NAME = 'zz-tacho-probe.conf';
 const RUN = process.env.PROBE_RUN || '/run/systemd/system', DIR = path.join(RUN, UNIT + '.d'), FILE = path.join(DIR, NAME);
 const SOCKET = process.env.PROBE_SOCKET || '/run/tacho-probe/probe.sock', STATE = process.env.PROBE_STATE || '/var/opt/tacho-probe/state.json';
 const SYSTEMCTL = process.env.PROBE_SYSTEMCTL || 'systemctl', LEASE_MS = Number(process.env.PROBE_LEASE) || 120000;
+// Beim Hochfahren ist der Cluster renderer vielleicht noch nicht so weit: Pausen bis zum naechsten Versuch, zusammen etwa 10 min
+const AGAIN = (process.env.PROBE_AGAIN || '3000,5000,10000,20000,30000,60000,60000,120000,120000,180000').split(',').map(Number);
 const ALLOWED = { slot: ['0x203', '0x105', '0x103', '0x101', '0x102', '0x104', '0x220'], klass: [0, 1, 2, 4, 256, 512, 1024] };
 // Fassung der Schnittstelle: 3 kennt 'back' und die Plaetze 0x101, 0x102, 0x104; 4 darf auf 0x101 und 0x102 vor BMWs Inhalt
 const VER = 4;
@@ -68,6 +71,16 @@ async function back(why) { clearTimeout(lease); lease = null; holder = null; con
 /** Schlaegt eine Einstellung fehl, sofort die normale. */
 async function guarded(c) { try { await put(c); } catch (e) { log(e.message); if (!plain(c)) { try { await put(NORMAL); } catch (e2) { log(e2.message); } } throw e; } }
 
+/** Das Dauerhafte nach dem Start einstellen, bis es klappt. Fehlt der Renderer noch, wird nichts angefasst. */
+async function boot(i) {
+    const s = kept && !holder ? saved() : null;
+    if (!s || (s.klass === cur.klass && s.slot === cur.slot)) return;
+    try { await baseLine(); await guarded(s); } catch (e) {
+        log('Start, Versuch ' + (i + 1) + ': ' + e.message);
+        if (i < AGAIN.length) setTimeout(() => queue(() => boot(i + 1)), AGAIN[i]);
+    }
+}
+
 async function run(m, sock) {
     if (m.op === 'set') {
         if (!check(m)) throw new Error('nicht erlaubt');
@@ -92,7 +105,7 @@ function queue(fn) { const p = chain.then(fn); chain = p.catch((e) => log(e.mess
 const server = net.createServer((s) => {
     let buf = '';
     s.setEncoding('utf8');
-    const say = (error) => { if (!s.destroyed) s.write(JSON.stringify({ ok: !error, error: error || undefined, klass: cur.klass, slot: cur.slot, kept, v: VER }) + '\n'); };
+    const say = (error) => { if (!s.destroyed) s.write(JSON.stringify({ ok: !error, error: error || undefined, klass: cur.klass, slot: cur.slot, kept, want: (kept && saved()) || undefined, v: VER }) + '\n'); };
     s.on('data', (d) => {
         buf += d;
         if (buf.length > 4096) { s.destroy(); return; }
@@ -112,7 +125,7 @@ server.listen(SOCKET, () => {
     try { if (g !== null) { fs.chownSync(SOCKET, 0, g); fs.chmodSync(SOCKET, 0o660); } else fs.chmodSync(SOCKET, 0o666); } catch (e) { log('Rechte: ' + e.message); }
     log('bereit');
     const s = saved();
-    if (s && !plain(s)) { kept = true; queue(() => guarded(s)); }
+    if (s && !plain(s)) { kept = true; queue(() => boot(0)); }
     // Rest eines abgebrochenen Versuchs (Dienst abgestuerzt): weg damit
     else if (fs.existsSync(FILE)) queue(() => put(NORMAL));
 });

@@ -5,12 +5,14 @@
  * Tempo (Test und Justieren nur im Stand), Fahrmodus und Fahrzeugzustand; an Steuergeraete geht nichts.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const mgu = require('./kit/mgu');
 const G = require('./kit/gauges');
 const { withAlpha } = require('./kit/canvas');
 const qr = require('./kit/qr');
-const { watchCondition } = require('./kit/condition');
+const condition = require('./kit/condition');
+const { Zustand, Protokoll } = require('./zustand');
 const F = require('./farben');
 const M = require('./feld');
 const { Cluster } = require('./cluster');
@@ -19,7 +21,7 @@ const { BcButton } = require('./bc');
 const { Probe, label } = require('./probe');
 
 const W = 1600, H = 520, TABS = ['Farben', 'Vorlagen', 'BMW-Feld', 'Einrichten'], SETUP = 3, PEEK_MS = 13000;
-const INNER = { speedo: 1, tach: -1, fuel: -1, oil: 1 }, SHOW_MS = 8000, TEST_MS = 25000, PARKED = 3, PINK = '#ff00ff';
+const INNER = { speedo: 1, tach: -1, fuel: -1, oil: 1 }, SHOW_MS = 8000, TEST_MS = 25000, PARKED = 3, WAIT_MS = 90000, FIRST_MS = 20000, PINK = '#ff00ff';
 const num = (x) => typeof x === 'number' && isFinite(x);
 const now = () => process.uptime() * 1000;
 
@@ -28,23 +30,31 @@ function background(bg) {
     let d = {};
     try { d = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (e) { /* erster Start */ }
     const side = (o) => ({ x: num(o && o.x) ? o.x : 0, y: num(o && o.y) ? o.y : 0, z: num(o && o.z) ? o.z : 0 });
-    const b = { on: d.on === true, art: ['A', 'B', 'C'].indexOf(d.art) >= 0 ? d.art : 'A', adj: { L: side(d.adj && d.adj.L), R: side(d.adj && d.adj.R) }, feld: d.feld === 'off' ? 'off' : 'peek', peek: 0, paint: null, sch: new F.Schemes(d.sch), edit: 'alle', mode: null, speed: null, test: 0, line: false, saved: true, onChange: (f) => fns.push(f) };
+    const b = { on: d.on === true, art: ['A', 'B', 'C'].indexOf(d.art) >= 0 ? d.art : 'A', adj: { L: side(d.adj && d.adj.L), R: side(d.adj && d.adj.R) }, feld: d.feld === 'off' ? 'off' : 'peek', peek: 0, paint: null, platz: d.platz && typeof d.platz.slot === 'string' ? { slot: d.platz.slot, klass: +d.platz.klass || 0 } : null, sch: new F.Schemes(d.sch), edit: 'alle', mode: null, speed: null, test: 0, line: false, saved: true, onChange: (f) => fns.push(f) };
     const changed = () => fns.forEach((f) => f());
     let saveT = null, feld = null, feldKey = '', last = {}, look = null, applyT = null;
     const save = () => {
         clearTimeout(saveT);
         saveT = setTimeout(() => {
             if (!file) return;
-            try { fs.writeFileSync(file + '.tmp', JSON.stringify({ on: b.on, art: b.art, adj: b.adj, feld: b.feld, sch: b.sch.json() })); fs.renameSync(file + '.tmp', file); b.saved = true; } catch (e) { log.warn('speichern: ' + e.message); b.saved = false; }
+            try { fs.writeFileSync(file + '.tmp', JSON.stringify({ on: b.on, art: b.art, adj: b.adj, feld: b.feld, sch: b.sch.json(), platz: b.platz })); fs.renameSync(file + '.tmp', file); b.saved = true; } catch (e) { log.warn('speichern: ' + e.message); b.saved = false; }
         }, 400);
     };
     b.parked = () => !num(b.speed) || b.speed <= PARKED;
-    const cl = b.cl = new Cluster(log, changed);
+    const sec = () => process.uptime(), prot = b.prot = new Protokoll(os.uptime(), sec()), note = (s) => prot.add(s, sec());
+    const cl = b.cl = new Cluster(log, () => { note('Tacho ' + cl.state + (cl.reason ? ': ' + cl.reason : '') + (cl.belt && !cl.first ? ', BMW davor' : '')); if (cl.fault) note(cl.fault); changed(); });
+    /**
+     * Beim Hochfahren zeichnet der Cluster renderer erst auf 0x203, bis Tacho Test den gemerkten Platz eingestellt hat. Wer dort
+     * schon zeichnet, nimmt BMWs rechtes Feld weg. Darum so lange warten, aber nicht ewig.
+     */
+    let waitTill = now() + (b.platz ? WAIT_MS : d.on === true && !('platz' in d) ? FIRST_MS : 0);
+    b.waiting = () => b.paint === null && !!waitTill && now() < waitTill;
+    const settle = (why) => { if (!waitTill) return; waitTill = 0; note(why); b.apply(); changed(); };
     /** Was jetzt gilt: kurz nach einer Aenderung das bearbeitete Schema, sonst das des Fahrmodus. */
     b.current = () => (look && now() < look.till ? look.m : b.mode || 'alle');
     function apply() {
         cl.arrow = settings.get('arrow') === true;
-        cl.step(b.paint === false || (b.paint === null && b.peek > now() && b.test <= now() && !b.line));
+        cl.step(b.waiting() || b.paint === false || (b.paint === null && b.peek > now() && b.test <= now() && !b.line));
         const opt = { adj: { L: b.adj.L, R: b.adj.R }, keepRed: settings.get('keepRed') !== false, small: settings.get('small') !== false }, k = JSON.stringify(opt);
         const base = (num(+settings.get('base')) ? +settings.get('base') : 10) / 255, test = b.test > now(), s0 = b.sch.get(b.current()), s = b.paint !== null && s0.bmw ? F.PRESETS[0] : s0, style = settings.get('ring') || 'glow';
         if (!test && !b.line && b.paint === null && (!b.on || s.bmw)) { cl.show(null); return; }
@@ -64,7 +74,11 @@ function background(bg) {
     b.apply = () => { if (!applyT) applyT = setTimeout(() => { applyT = null; try { apply(); } catch (e) { log.error('anwenden', e); } }, 60); };
     /** BC-Taste: BMWs eigenes Feld zeigen, solange geblaettert wird. Ist der Versuch gelungen, bleibt es ohnehin an. */
     b.bc = new BcButton(signals, log, () => { if (b.feld === 'peek' && b.on && !b.probe.kept && !b.probe.busy && cl.slot === '0x203') b.look(); });
-    b.probe = new Probe({ log, change: changed, parked: () => b.parked(), shown: () => cl.state === 'an' && !cl.belt && (!cl.over || cl.isFront), slot: (s) => cl.place(s), art: (v) => { if (v) { b.art = v; b.apply(); save(); } return b.art; }, at: () => cl.slot, mark: (on) => { b.mark = on; b.apply(); }, status: () => cl.text(), paint: (on) => { b.paint = on; b.peek = 0; b.test = 0; b.line = false; if (on === null && b.probe.kept) b.on = true; b.apply(); save(); changed(); } });
+    b.probe = new Probe({ log, change: changed, parked: () => b.parked(), kept: (k, there) => {
+        const old = JSON.stringify(b.platz); b.platz = k; if (JSON.stringify(k) !== old) save();
+        note('Tacho Test: ' + (k ? label(k) + (there ? '' : ' noch nicht da') : 'nichts gemerkt'));
+        if (!k || there) settle(k ? 'Platz da' : 'normaler Platz');
+    }, shown: () => cl.state === 'an' && !cl.belt && (!cl.over || cl.isFront), slot: (s) => cl.place(s), art: (v) => { if (v) { b.art = v; b.apply(); save(); } return b.art; }, at: () => cl.slot, mark: (on) => { b.mark = on; b.apply(); }, status: () => cl.text(), paint: (on) => { b.paint = on; b.peek = 0; b.test = 0; b.line = false; if (on === null && b.probe.kept) b.on = true; b.apply(); save(); changed(); } });
     b.look = () => { b.peek = now() + PEEK_MS; b.apply(); changed(); };
     b.setFeld = (f) => { b.feld = f; b.peek = 0; b.apply(); save(); changed(); };
     const touched = () => { look = { m: b.edit, till: now() + SHOW_MS }; b.apply(); save(); changed(); };
@@ -81,21 +95,28 @@ function background(bg) {
     if (settings.onChange) settings.onChange(() => { b.apply(); changed(); });
 
     let setKey = '', tick = 0, was = false;
-    const watch = (iface, h, o) => { let n = 0; const go = () => Promise.resolve().then(() => signals.watch(iface, '1', h, log, o)).then((r) => { if (r && r.error) throw new Error(r.error); }).catch((e) => { log.warn(iface + ': ' + (e && e.message || e)); if (n++ < 10) setTimeout(go, 3000 * n); }); go(); };
-    watch('de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => { const x = v && v.speedVehicleCentreOfGravity; if (num(x) && x < 65535) b.speed = x * 0.015625; } }, { pollMs: 2000 });
+    const watch = (iface, h, o, got) => { let n = 0; const go = () => Promise.resolve().then(() => signals.watch(iface, '1', h, log, o)).then((r) => { if (r && r.error) throw new Error(r.error); if (got) got(r); }).catch((e) => { log.warn(iface + ': ' + (e && e.message || e)); if (n++ < 10) setTimeout(go, 3000 * n); }); go(); };
+    watch('de.bmw.infotainment.vehicle.Vehicle2', { statusCarSpeed2: (v) => { const x = v && v.speedVehicleCentreOfGravity; if (num(x) && x < 65535) { b.speed = x * 0.015625; zu.speed(b.speed, sec()); } } }, { pollMs: 2000 });
     watch('de.bmw.infotainment.drivingexcitement.FES', { statusFESVehicleDynamicSwitchHMI: (v) => {
         const raw = v && typeof v === 'object' ? v.actualValueModeDrivingExperience : v, m = F.modeOf(raw);
         if (!m || m === b.mode) return;
         log.info('Fahrmodus: ' + JSON.stringify(raw) + ' = ' + m); b.mode = m; look = null; b.apply(); changed();
     } });
-    watchCondition(signals, log, (n) => cl.condition(n));
+    const zu = b.zustand = new Zustand((n) => { log.info('Zustand ' + n); cl.condition(n); }, note), states = {};
+    condition.FIELDS.forEach((f) => { states[f] = (v) => zu.feed(f, v, sec()); });
+    let car = null;
+    watch(condition.IFACE, states, undefined, (r) => { car = r; });
+    // Steht der Zustand auf aus, selbst nachlesen: die Meldung kann beim Hochfahren verloren gegangen sein
+    const reread = () => { if (!car || !car.proxy || !car.proxy.getValue) return; condition.FIELDS.forEach((f) => Promise.resolve().then(() => car.proxy.getValue(f, 3000)).then(states[f]).catch(() => {})); };
     setInterval(() => {
         const k = [settings.get('ring'), settings.get('keepRed'), settings.get('small'), settings.get('base'), settings.get('arrow')].join(), busy = b.test > now() || !!(look && now() < look.till) || b.peek > now();
         if (b.probe.busy) changed();
         // Test und Justierlinie gehen beim Losfahren aus
         if (!b.parked() && (b.test || b.line)) { b.test = 0; b.line = false; b.apply(); changed(); }
         if (k !== setKey || was !== busy) { setKey = k; was = busy; b.apply(); changed(); }
-        if (++tick % 10 === 0) cl.ask();
+        zu.tick(sec());
+        if (waitTill && now() >= waitTill) settle('Platz kam nicht, zeichne normal');
+        if (++tick % 10 === 0) { cl.ask(); b.probe.again(); if (zu.off) reread(); }
     }, 500);
     b.bc.start(); b.probe.connect();
     b.apply();
@@ -179,6 +200,7 @@ mgu.run({
             if (!b.on) return ['Aus: BMW-Tacho', t.dim];
             if (s.bmw && c.state === 'aus') return ['In diesem Modus: BMW original', t.dim];
             if (b.probe.busy) return ['Versuch läuft', t.dim];
+            if (b.waiting()) return ['Wartet auf den gemerkten Platz im Tacho', t.dim];
             if (b.peek > now()) return ['BMW-Tacho für ein paar Sekunden', t.dim];
             if (c.belt && !c.first && c.state !== 'verbindet') return ['Pause: BMW zeigt dort gerade etwas (Gurt oder Pfeil)', t.dim];
             if (c.state === 'an') return ['Auf dem Tacho', '#2fd27a'];
@@ -187,8 +209,9 @@ mgu.run({
             return ['Wartet: der Tacho zeigt gerade etwas anderes' + (c.reason ? ' (' + c.reason.slice(0, 40) + ')' : ''), t.warn];
         }
         /** Das Ergebnis als QR-Code: ein Foto davon ist auch im Dunkeln lesbar. */
+        const c0 = () => (b.on ? 'an' : 'aus') + ', ' + b.cl.state + ', ' + b.cl.slot + ', Z' + b.zustand.said;
         function drawCode(cv, t, p) {
-            const has = !p.busy && p.results.length > 1, txt = has ? 'Tacho Farben ' + VERSION + '\n' + p.report() : '';
+            const has = !p.busy, txt = has ? 'Tacho Farben ' + VERSION + '\n' + (p.results.length > 1 ? p.report() : b.prot.text() + '\nJetzt: ' + c0()) : '';
             G.panel(cv, t, 660, 44, 440, 468, 'Ergebnis fürs Handy');
             if (!has) { ['Nach der Suche steht hier ein', 'QR-Code. Mit der Handykamera', 'scannen oder abfotografieren.'].forEach((q, i) => cv.text(q, 684, 118 + i * 29, 21, t.dim, lit)); return; }
             if (code.txt !== txt) { code.txt = txt; try { code.q = qr.encode(Buffer.from(txt, 'utf8'), { ecl: 'L' }); } catch (e) { code.q = null; } }
@@ -232,7 +255,7 @@ mgu.run({
                 if (p.kept) line(48, 466, ['BMW-Feld bleibt an (' + label(p.kept) + ')'], good);
                 if (p.end) line(48, p.kept ? 494 : 436, [p.end.slice(0, 62)], bad ? t.warn : t.dim);
             }
-            if (p.kept || p.busy || p.results.length) drawCode(cv, t, p); else {
+            if (p.kept || b.platz || p.busy || p.results.length) drawCode(cv, t, p); else {
             G.panel(cv, t, 660, 44, 440, 468, 'Bis dahin: BC-Taste');
             G.button(cv, t, 684, 100, 392, 56, 'Zeigt das BMW-Feld', act(() => b.setFeld('peek')), { primary: b.feld === 'peek', key: 'fpeek' });
             G.button(cv, t, 684, 168, 392, 56, 'Macht nichts', act(() => b.setFeld('off')), { primary: b.feld === 'off', key: 'foff' });
